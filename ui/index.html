@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Salted</title>
+    <link rel="stylesheet" href="app.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <main id="main" tabindex="-1"></main>
+    <footer class="statusbar">
+      <div class="status-text">
+        <p id="msg" role="status" aria-live="polite"></p>
+        <p id="err" role="alert"></p>
+      </div>
+      <div class="status-side">
+        <div id="clip" class="clip" hidden>
+          <span id="clip-text"></span>
+          <span class="track" aria-hidden="true"><span id="clip-bar" class="track-fill"></span></span>
+        </div>
+        <p id="hint" class="hint"></p>
+      </div>
+    </footer>
+  </body>
+</html>

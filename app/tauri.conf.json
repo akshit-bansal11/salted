@@ -1,0 +1,58 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Salted",
+  "mainBinaryName": "salted",
+  "version": "1.0.0",
+  "identifier": "com.makeitsalted.salted",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Salted",
+        "width": 980,
+        "height": 660,
+        "minWidth": 640,
+        "minHeight": 480,
+        "center": true,
+        "contentProtected": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "freezePrototype": true
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "Akshit Bansal",
+    "shortDescription": "Local-only encrypted vault for passwords and keys",
+    "longDescription": "Salted keeps your passwords, environment keys and backup codes in an encrypted file on your own computer. The app makes no network requests.",
+    "copyright": "Copyright (c) 2026 Akshit Bansal",
+    "category": "DeveloperTool",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "10.13",
+      "signingIdentity": "-"
+    },
+    "linux": {
+      "deb": {
+        "desktopTemplate": "salted.desktop"
+      },
+      "rpm": {
+        "desktopTemplate": "salted.desktop"
+      }
+    }
+  }
+}

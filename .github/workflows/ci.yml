@@ -1,0 +1,378 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1" # weekly: advisories and secret history, even without pushes
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  LINUX_DEPS: libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev
+
+jobs:
+  # apps: anything but Markdown and docs/. A change to only those skips the Rust, page and build jobs: none of
+  # them reads either. Pushes, the weekly run and dispatches have no base, so they run everything. Skipped jobs
+  # pass ci-ok.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      apps: ${{ steps.diff.outputs.apps }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -z "$BASE" ]; then
+            echo "apps=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # --no-renames: a renamed file is listed at both paths, so moving code to a .md name cannot skip the app jobs.
+          files=$(git diff --no-renames --name-only "$BASE" HEAD)
+          # A here-string, not a pipe: with pipefail, grep -q quitting early can fail the writer and flip the answer.
+          if grep -qvE '(\.md$|^docs/)' <<< "$files"; then
+            echo "apps=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "apps=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  gate:
+    name: gate (lint, types, tests)
+    needs: changes
+    if: needs.changes.outputs.apps == 'true'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable branch, 2026-09-27
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - run: bash scripts/check.sh
+
+  # Each OS has its own clipboard and dialog code; lint and test it there.
+  platforms:
+    name: tests (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.apps == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable branch, 2026-09-27
+        with:
+          toolchain: stable
+          components: clippy
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
+  deny:
+    name: dependency policy (advisories, licences, sources)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@f7e5d7c961414b23f5b25b2da9294395d08513ad # v2.87.26
+        with:
+          tool: cargo-deny
+      - run: cargo deny check
+
+  fuzz:
+    name: fuzz (60 s per target)
+    needs: changes
+    if: needs.changes.outputs.apps == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable branch, 2026-09-27
+        with:
+          toolchain: nightly
+      - uses: taiki-e/install-action@f7e5d7c961414b23f5b25b2da9294395d08513ad # v2.87.26
+        with:
+          tool: cargo-fuzz
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: fuzz
+      - name: Run every target
+        working-directory: fuzz
+        run: |
+          for target in parse_vault verify_release; do
+            # The prebuilt cargo-fuzz is a musl binary and would default to a musl target.
+            cargo +nightly fuzz run --target x86_64-unknown-linux-gnu "$target" -- -max_total_time=60
+          done
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-crashes
+          path: fuzz/artifacts
+
+  e2e:
+    name: page journeys (chromium, webkit)
+    needs: changes
+    if: needs.changes.outputs.apps == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - working-directory: e2e
+        run: npm ci
+      - working-directory: e2e
+        run: npm audit --audit-level=high
+      - working-directory: e2e
+        run: npx playwright install --with-deps chromium webkit
+      - working-directory: e2e
+        run: npx playwright test
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-traces
+          path: e2e/test-results
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screens
+          path: e2e/test-results/screens/
+
+  bench:
+    name: benchmarks (unlock, save)
+    needs: gate
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable branch, 2026-09-27
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - name: Benchmark, with the process's peak memory
+        run: |
+          cargo build --release --locked -p salted-core --benches
+          /usr/bin/time -v cargo bench --locked -p salted-core --bench vault -- --noplot 2> time.txt | tee bench.txt
+          {
+            echo '### Benchmarks (ubuntu-22.04 runner)'
+            echo '```'
+            grep -E 'vault/|time:' bench.txt
+            grep -E 'Maximum resident set size' time.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmarks
+          path: |
+            bench.txt
+            time.txt
+
+  build:
+    name: build (${{ matrix.name }})
+    needs: gate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows
+            os: windows-latest
+            args: --no-bundle
+            path: target/release/salted.exe
+          - name: macos
+            os: macos-latest
+            args: --target universal-apple-darwin --bundles app,dmg
+            path: target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          - name: linux
+            os: ubuntu-22.04
+            args: --bundles appimage,deb,rpm
+            path: |
+              target/release/bundle/appimage/*.AppImage
+              target/release/bundle/deb/*.deb
+              target/release/bundle/rpm/*.rpm
+          # A native arm64 runner, so no cross toolchain: the same bundles for arm64 Linux.
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+            args: --bundles appimage,deb,rpm
+            path: |
+              target/release/bundle/appimage/*.AppImage
+              target/release/bundle/deb/*.deb
+              target/release/bundle/rpm/*.rpm
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable branch, 2026-09-27
+        with:
+          toolchain: stable
+      - if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      # install-action falls back to cargo-binstall for tauri-cli, which needs unzip, missing on the
+      # Windows image (actions/partner-runner-images#169). Built from crates.io, pinned to the app's Tauri.
+      - run: cargo install tauri-cli --version 2.13.0 --locked
+      - working-directory: app
+        run: cargo tauri build --ci ${{ matrix.args }} -- --locked
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: salted-${{ matrix.name }}
+          retention-days: 14
+          if-no-files-found: error
+          path: ${{ matrix.path }}
+
+  signer:
+    name: release signer (salted-sign)
+    needs: gate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            file: target/release/salted-sign.exe
+          - os: ubuntu-22.04
+            file: target/release/salted-sign
+          - os: macos-latest
+            file: target/release/salted-sign
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable branch, 2026-09-27
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - run: cargo build --release --locked -p salted-sign
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: salted-sign-${{ runner.os }}
+          retention-days: 14
+          if-no-files-found: error
+          path: ${{ matrix.file }}
+
+  secrets:
+    name: secret scan (full history)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks
+        env:
+          VERSION: 8.30.1
+        run: |
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}"
+          curl -sSfLO "$base/gitleaks_${VERSION}_linux_x64.tar.gz"
+          curl -sSfLO "$base/gitleaks_${VERSION}_checksums.txt"
+          # The tarball must match the release's own checksum list before anything in it runs.
+          sha256sum -c --ignore-missing "gitleaks_${VERSION}_checksums.txt"
+          tar xzf "gitleaks_${VERSION}_linux_x64.tar.gz" gitleaks
+          ./gitleaks git --redact --verbose --log-opts="--all" .
+
+  # Renders the app icons (app/icons), the brand PNGs and the site icons from assets/brand/salted/ with
+  # scripts/icons.sh. Nothing is committed from here: download the salted-icons artifact
+  # (`gh run download <run> -n salted-icons`), copy the files to the same paths, commit them.
+  icons:
+    needs: changes
+    if: needs.changes.outputs.apps == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # icons.sh runs the Tauri CLI through npx.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - name: Install the renderer
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends librsvg2-bin
+      # Before rendering: the Saltcellar-era app/icons/icon.svg is the marker of icons that predate the Salted mark.
+      # tauri icon never writes an SVG, so the render below cannot hide it.
+      - name: Are the committed icons still Saltcellar's?
+        id: legacy
+        run: |
+          if grep -qs 'Saltcellar' app/icons/icon.svg; then
+            echo "legacy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "legacy=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Render the icons
+        run: bash scripts/icons.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: salted-icons
+          path: |
+            app/icons/
+            assets/brand/salted/png/
+            site/public/icon.svg
+            site/app/apple-icon.png
+          if-no-files-found: error
+      # Only the files tauri.conf.json bundles, and only tracked ones: tauri icon also writes Store, Android and iOS
+      # sizes the app does not ship. icon.icns is left out: the same render gives the same size but different
+      # bytes each run (seen in run 47616192612), and its images are the PNGs checked here.
+      - name: The committed app icons match the render
+        env:
+          LEGACY: ${{ steps.legacy.outputs.legacy }}
+        run: |
+          set -- app/icons/32x32.png app/icons/128x128.png app/icons/128x128@2x.png app/icons/icon.png \
+            app/icons/icon.ico
+          if git diff --quiet -- "$@"; then
+            echo "app/icons matches assets/brand/salted/icon.svg."
+            exit 0
+          fi
+          git diff --stat -- "$@"
+          if [ "$LEGACY" = true ]; then
+            echo "::warning::app/icons still holds the old Saltcellar icons. Download the salted-icons artifact of this run, copy app/icons/ over the repo's, delete app/icons/icon.svg and icon-small.svg if unused, and commit. Until then this step only warns."
+            exit 0
+          fi
+          echo "::error::app/icons differs from what scripts/icons.sh renders from assets/brand/salted/icon.svg. Commit the salted-icons artifact's app/icons/."
+          exit 1
+
+  # The one check branch protection waits for, so adding or renaming a job above never needs a settings change.
+  # It fails if any job failed or was cancelled; a job skipped on purpose passes.
+  ci-ok:
+    if: always()
+    needs: [changes, gate, platforms, deny, fuzz, e2e, bench, build, signer, secrets, icons]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for r in $RESULTS; do
+            case "$r" in success|skipped) ;; *) echo "::error::A CI job ended $r."; exit 1;; esac
+          done

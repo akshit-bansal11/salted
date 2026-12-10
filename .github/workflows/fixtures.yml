@@ -1,0 +1,90 @@
+# Makes the vault fixtures the format tests read, each from a writer independent of today's reader:
+#   v1: the format v1 writer as it was at d52e2d1, the last commit that wrote only v1.
+#   v2: this commit's writer with the deterministic test RNG (the golden-file test with
+#       SALTED_WRITE_GOLDEN=1).
+# Run by hand: gh workflow run fixtures.yml --ref <branch>
+# Then download the `v1-fixture` and `v2-fixture` artifacts and commit their files under
+# crates/salted-core/tests/fixtures/, and remove the #[ignore] on the fixture tests in vault.rs.
+# The passwords are in the tests and are not secrets; the files hold only test data.
+name: fixtures
+# Runs when this file changes in a pull request (a hand dispatch only works once it is on main).
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/fixtures.yml
+permissions:
+  contents: read
+jobs:
+  v1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: d52e2d1f927a49de4ae1bdf1ebd0f2ea83fe596a # d52e2d1
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable branch, 2026-09-27
+        with:
+          toolchain: stable
+      # Uses only d52e2d1's public API: Store::at, create, unlock, Session::put, vault_path.
+      - name: Write the v1 example
+        run: |
+          mkdir -p crates/salted-core/examples
+          cat > crates/salted-core/examples/make_v1_fixture.rs <<'EOF'
+          //! Writes a format v1 vault with a recovery slot and one entry, and its recovery key.
+          use std::{env, fs, path::PathBuf};
+
+          use salted_core::Store;
+
+          const MASTER: &str = "fixture-password-not-secret-1";
+
+          fn main() {
+              let out = PathBuf::from(env::args().nth(1).expect("an output folder"));
+              let store = Store::at(out.join("data"));
+              let key = store.create(MASTER, true).unwrap().expect("a recovery key");
+              let mut session = store.unlock(MASTER).unwrap();
+              session.put("web", "FIXTURE_KEY", "fixture value").unwrap();
+              drop(session);
+              fs::copy(store.vault_path(), out.join("v1.salted")).unwrap();
+              fs::write(out.join("v1-recovery-key.txt"), key.as_str()).unwrap();
+          }
+          EOF
+      - name: Make v1.salted
+        run: |
+          mkdir -p "$RUNNER_TEMP/fixtures"
+          cargo run --release --locked -p salted-core --example make_v1_fixture -- "$RUNNER_TEMP/fixtures"
+          # Format version 1, little-endian, after the 8-byte magic.
+          head -c 10 "$RUNNER_TEMP/fixtures/v1.salted" | od -An -tx1
+          [ "$(head -c 10 "$RUNNER_TEMP/fixtures/v1.salted" | tail -c 2 | od -An -tx1 | tr -d ' ')" = "0100" ]
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v1-fixture
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/fixtures/v1.salted
+            ${{ runner.temp }}/fixtures/v1-recovery-key.txt
+
+  v2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable branch, 2026-09-27
+        with:
+          toolchain: stable
+      - name: Make v2-golden.salted
+        env:
+          SALTED_WRITE_GOLDEN: "1"
+        run: |
+          cargo test --locked -p salted-core --lib vault::tests::format_v2_matches_the_golden_file -- --exact
+          ls -l crates/salted-core/tests/fixtures/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v2-fixture
+          if-no-files-found: error
+          path: |
+            crates/salted-core/tests/fixtures/v2-golden.salted
+            crates/salted-core/tests/fixtures/v2-golden-recovery-key.txt

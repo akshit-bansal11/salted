@@ -1,0 +1,65 @@
+name: logo motion
+
+# Renders assets/brand/salted/icon-animated.svg and mark-animated.svg to MP4 (1080 x 1080, 60 fps) and GIF
+# (480 x 480, 30 fps); the mark on a light and a dark ground. scripts/logo-motion.mjs draws each frame in headless
+# Chromium (Playwright from e2e/, no new dependency) and ffmpeg encodes them.
+# Nothing is committed from here: download the artifact with `gh run download <run> -n salted-logo-motion`, copy
+# the files into assets/brand/salted/motion/, commit them.
+on:
+  pull_request:
+    paths:
+      - 'assets/brand/salted/*animated*.svg'
+      - 'scripts/logo-motion.mjs'
+      - '.github/workflows/logo-motion.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: logo-motion-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - working-directory: e2e
+        run: npm ci
+      - working-directory: e2e
+        run: npx playwright install --with-deps chromium
+      # Not on the runner image: the Ubuntu 24.04 software list
+      # (https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md) has no ffmpeg.
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Draw the frames
+        run: node scripts/logo-motion.mjs frames
+      - name: Encode MP4 and GIF
+        run: |
+          set -eu
+          mkdir -p out
+          for dir in frames/*/; do
+            clip=$(basename "$dir")
+            ffmpeg -loglevel error -y -framerate 60 -i "$dir/%04d.png" \
+              -vf "format=yuv420p" -c:v libx264 -profile:v high -crf 16 -preset slow -movflags +faststart \
+              "out/$clip.mp4"
+            # Its own palette per clip.
+            ffmpeg -loglevel error -y -framerate 60 -i "$dir/%04d.png" \
+              -vf "fps=30,scale=480:480:flags=lanczos,split[a][b];[a]palettegen=stats_mode=full[p];[b][p]paletteuse=dither=sierra2_4a" \
+              -loop 0 "out/$clip.gif"
+          done
+          ls -l out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: salted-logo-motion
+          path: out/
+          if-no-files-found: error

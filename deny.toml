@@ -1,0 +1,46 @@
+# cargo-deny policy: advisories, licences, crate sources. Run by CI (`deny` job).
+
+[advisories]
+version = 2
+yanked = "deny"
+# Each accepted advisory names the crate, why it is acceptable, and when it is
+# reviewed again (CI-SPEC CI-13 / CI-D12). None is in Salted's own code:
+# all arrive through Tauri's Linux GTK stack or tauri-utils. Review by 2027-03-05.
+ignore = [
+  { id = "RUSTSEC-2024-0429", reason = "glib 0.18 unsound iterator impl; Linux GTK binding under tauri/wry, never called by Salted. Review 2027-03-05." },
+  { id = "RUSTSEC-2024-0370", reason = "proc-macro-error unmaintained; build-time macro of the GTK bindings, not in the binary. Review 2027-03-05." },
+  { id = "RUSTSEC-2025-0075", reason = "unic-* unmaintained, used by tauri-utils URL patterns; not a vulnerability. Review 2027-03-05." },
+  { id = "RUSTSEC-2025-0080", reason = "unic-* unmaintained (tauri-utils). Review 2027-03-05." },
+  { id = "RUSTSEC-2025-0081", reason = "unic-* unmaintained (tauri-utils). Review 2027-03-05." },
+  { id = "RUSTSEC-2025-0098", reason = "unic-* unmaintained (tauri-utils). Review 2027-03-05." },
+  { id = "RUSTSEC-2025-0100", reason = "unic-* unmaintained (tauri-utils). Review 2027-03-05." },
+]
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "Unicode-3.0",
+  "CC0-1.0",
+  "MPL-2.0",
+  "BSL-1.0",
+  "CDLA-Permissive-2.0",
+  "NCSA",
+  "0BSD",
+]
+
+[bans]
+# Tauri brings several versions of some crates; that is reported, not refused.
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

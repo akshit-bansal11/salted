@@ -1,0 +1,48 @@
+# Vaults, backups, keys and anything that could hold a secret. Listed first on
+# purpose: this repo builds a credential store, and a committed vault or
+# signing key cannot be un-published.
+*.saltcellar
+*.saltcellar.bak
+*.saltcellar.lock
+*.saltcellar.lockout
+*.salted
+*.salted.bak
+*.salted.lock
+*.salted.lockout
+*.lokey
+*.lokey.bak
+*.lokey.lock
+lockout.json
+release-key.secret
+*.secret
+.env
+.env.*
+
+# Rust
+/target/
+/fuzz/target/
+/fuzz/corpus/
+/fuzz/artifacts/
+/fuzz/Cargo.lock
+
+# Tauri generated schemas
+/app/gen/
+
+# Browser journeys
+/e2e/test-results/
+/e2e/playwright-report/
+
+# Site (Next.js, its own toolchain)
+node_modules/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local agent notes: private, never published
+.claude/
+
+# Test vaults with public test passwords, made by .github/workflows/fixtures.yml.
+!crates/salted-core/tests/fixtures/*.salted

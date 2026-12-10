@@ -1,0 +1,1681 @@
+/* Salted, theme A "Rock Salt": cool stone greys and near-black ink; saffron, the logo's colour, is the
+   one accent. Saffron is a fill with dark text on it; as text, outline or focus ring on light it is the
+   darker saffron ink (#8a5a00). Contrast swept 2026-12-09 with the WCAG 2.2 formula: every text pair
+   5.1:1 or better, every form border 3.0:1 or better, in both themes. */
+
+:root {
+  color-scheme: light dark;
+
+  --frame: #f6f6f4;
+  --frame-hover: #eeeeeb;
+  --scroll-thumb: #a9adb0;
+  --sheet: #ffffff;
+  --raised: #f3f3f1;
+  --active: #fdf1d2;
+  --border: #dfe0dc;
+  --rule: #ececea;
+  --control: #82878c;
+  --text: #16181a;
+  --muted: #5d6166;
+  --primary: #f6c24b;
+  --primary-hover: #e8b236;
+  --on-primary: #1a1206;
+  --accent: #8a5a00;
+  --negative: #c4242a;
+  --negative-hover: #a81e23;
+  --on-negative: #ffffff;
+  --negative-bg: #ffedea;
+  --negative-fg: #831c1e;
+  --positive-bg: #dcfae5;
+  --positive-fg: #04250e;
+  --warning-bg: #fffbeb;
+  --warning-fg: #92400e;
+  --brand: #f6c24b;
+  --scrim: rgb(0 0 0 / 40%);
+  --shadow-float: 0 16px 40px rgb(0 0 0 / 18%), 0 2px 8px rgb(0 0 0 / 8%);
+
+  /* Windows, then macOS (SF Pro; -apple-system must come before system-ui), then Linux. */
+  --font:
+    "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, "Cantarell",
+    "Ubuntu", "Noto Sans", sans-serif;
+  --mono:
+    "Cascadia Mono", "SF Mono", ui-monospace, "Menlo", Consolas, "DejaVu Sans Mono",
+    "Noto Sans Mono", monospace;
+  --text-meta: 12px;
+  --text-label: 13px;
+  --text-body: 14px;
+  --text-section: 16px;
+  --text-title: 22px;
+  --line-meta: 16px;
+  --line-label: 18px;
+  --line-body: 20px;
+  --line-section: 24px;
+  --line-title: 28px;
+
+  --radius-sheet: 12px;
+  --radius-card: 10px;
+  --radius-control: 6px;
+  --radius-chip: 4px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --gutter: 24px;
+
+  --control-height: 32px;
+  --control-height-form: 36px;
+  --sidebar-width: 232px;
+  --topbar-height: 48px;
+  --status-height: 28px;
+  --row-height: 44px;
+  --ring: 2px solid var(--accent);
+
+  --fast: 120ms ease-out;
+  --dialog-in: 160ms ease-out;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --frame: #101214;
+    --frame-hover: #181b1e;
+    --scroll-thumb: #4b5056;
+    --sheet: #181b1e;
+    --raised: #202327;
+    --active: #3a2e10;
+    --border: #2a2e33;
+    --rule: #202327;
+    --control: #686e75;
+    --text: #eef0f2;
+    --muted: #9aa1a8;
+    --primary: #f6c24b;
+    --primary-hover: #f8cf6e;
+    --on-primary: #1a1206;
+    --accent: #f6c24b;
+    --negative: #ef6b6b;
+    --negative-hover: #f48a8a;
+    --on-negative: #131416;
+    --negative-bg: #3b1517;
+    --negative-fg: #ffb4ae;
+    --positive-bg: #0f2e1a;
+    --positive-fg: #a7f0c0;
+    --warning-bg: #33240a;
+    --warning-fg: #f9d48a;
+    --scrim: rgb(0 0 0 / 55%);
+    --shadow-float: 0 16px 40px rgb(0 0 0 / 50%), 0 2px 8px rgb(0 0 0 / 30%);
+  }
+}
+
+/* ---- Base ------------------------------------------------------------------------------ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  overflow: hidden;
+  background: var(--frame);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--text-body);
+  line-height: var(--line-body);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+main {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: var(--text-title);
+  line-height: var(--line-title);
+  font-weight: 600;
+}
+
+main:focus,
+h1:focus {
+  outline: none;
+}
+
+h2 {
+  font-size: var(--text-section);
+  line-height: var(--line-section);
+  font-weight: 600;
+}
+
+h3 {
+  font-size: var(--text-body);
+  line-height: var(--line-body);
+  font-weight: 600;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: var(--ring);
+  outline-offset: 2px;
+}
+
+input[type="checkbox"],
+input[type="radio"],
+input[type="range"] {
+  accent-color: var(--accent);
+}
+
+kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--control);
+  border-radius: var(--radius-chip);
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: var(--text-meta);
+  line-height: var(--line-meta);
+}
+
+.chips {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: 50;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--primary);
+  color: var(--on-primary);
+  transform: translateY(-200%);
+}
+
+.skip:focus {
+  transform: none;
+}
+
+.icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mark {
+  flex: none;
+  color: var(--brand);
+}
+
+.brand-name {
+  font-size: 15px;
+  line-height: var(--line-body);
+  font-weight: 600;
+}
+
+.track {
+  display: block;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 1px;
+  background: var(--border);
+}
+
+.track-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--accent);
+}
+
+/* ---- Buttons ------------------------------------------------------------------------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  color: var(--text);
+  font-size: var(--text-label);
+  line-height: var(--line-label);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: default;
+  transition:
+    background-color var(--fast),
+    border-color var(--fast),
+    color var(--fast);
+}
+
+.btn:hover {
+  background: var(--raised);
+}
+
+.btn:active {
+  background: var(--active);
+}
+
+.btn:disabled {
+  opacity: 0.6;
+}
+
+.btn-primary {
+  border-color: var(--accent);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.btn-primary .icon {
+  color: inherit;
+}
+
+.btn-primary:hover,
+.btn-primary:active {
+  border-color: var(--accent);
+  background: var(--primary-hover);
+}
+
+.btn-danger {
+  border-color: var(--negative);
+  background: var(--negative);
+  color: var(--on-negative);
+}
+
+.btn-danger:hover,
+.btn-danger:active {
+  border-color: var(--negative-hover);
+  background: var(--negative-hover);
+}
+
+.btn-danger-outline {
+  border-color: var(--negative);
+  background: transparent;
+  color: var(--negative);
+}
+
+.btn-danger-outline:hover,
+.btn-danger-outline:active {
+  background: var(--negative-bg);
+}
+
+.btn-quiet,
+.btn-ghost,
+.btn-icon {
+  border-color: transparent;
+  background: transparent;
+}
+
+.btn-icon {
+  width: var(--control-height);
+  padding: 0;
+}
+
+.btn-small {
+  width: 24px;
+  height: 24px;
+}
+
+.btn-wide {
+  width: 100%;
+  height: var(--control-height-form);
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: var(--text-label);
+  line-height: var(--line-label);
+  font-weight: 500;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--control);
+  cursor: default;
+  transition: text-decoration-color var(--fast);
+}
+
+.link:hover {
+  text-decoration-color: currentColor;
+}
+
+/* ---- Forms --------------------------------------------------------------------------- */
+
+input[type="text"],
+input[type="password"],
+input[type="search"] {
+  width: 100%;
+  min-width: 0;
+  height: var(--control-height-form);
+  padding: 0 10px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  color: var(--text);
+  font-size: var(--text-body);
+  transition: border-color var(--fast);
+}
+
+input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+/* A value field shown on request: a textarea, so newlines survive. Hidden, it is a password input. */
+textarea.secret {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-height-form);
+  max-height: 40vh;
+  padding: 8px 10px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--text-body);
+  line-height: 1.4;
+  field-sizing: content;
+  resize: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.secret-box {
+  display: contents;
+}
+
+input[aria-invalid="true"] {
+  border-color: var(--negative);
+}
+
+.field-label {
+  font-size: var(--text-label);
+  line-height: var(--line-label);
+  font-weight: 500;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-4);
+}
+
+.field > label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.field > .field-label {
+  margin-bottom: var(--space-1);
+}
+
+.field-hint {
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--line-meta);
+}
+
+.field-error,
+.form-error {
+  display: flex;
+  gap: 6px;
+  color: var(--negative);
+  font-size: var(--text-meta);
+  line-height: var(--line-meta);
+}
+
+.form-error {
+  margin-bottom: var(--space-3);
+}
+
+/* The error icon is a mask, so it takes the text colour and adds nothing to the text. */
+.field-error::before,
+.form-error::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+  background: currentColor;
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5v5.5M12 16.5v.01'/%3E%3C/svg%3E");
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+}
+
+.field-error:empty,
+.form-error:empty {
+  display: none;
+}
+
+.input-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.form-actions {
+  margin-top: var(--space-2);
+}
+
+.form-links {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-top: var(--gutter);
+}
+
+.lede {
+  margin: var(--space-2) 0 var(--gutter);
+  color: var(--muted);
+}
+
+.notice {
+  margin-bottom: var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+  font-size: var(--text-label);
+  line-height: var(--line-label);
+}
+
+.notice-negative {
+  background: var(--negative-bg);
+  color: var(--negative-fg);
+}
+
+.choices {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  border: 0;
+}
+
+.choices legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-size: var(--text-label);
+  line-height: var(--line-label);
+  font-weight: 500;
+}
+
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  transition: border-color var(--fast);
+}
+
+.choice:has(input:checked) {
+  border-color: var(--accent);
+}
+
+.choice input {
+  margin: 3px 0 0;
+}
+
+.choice-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.choice-text strong {
+  font-weight: 500;
+}
+
+.choice-text span {
+  color: var(--muted);
+  font-size: var(--text-label);
+  line-height: var(--line-label);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* ---- Gate screens: facts on the frame, the form on the sheet ----------------------------- */
+
+.gate {
+  display: grid;
+  grid-template-columns: minmax(300px, 38%) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "brand main"
+    "claim main"
+    "facts main";
+  min-height: 100%;
+}
+
+.gate-brand {
+  grid-area: brand;
+  padding: var(--space-4) var(--gutter);
+}
+
+.gate-claim {
+  grid-area: claim;
+  align-self: center;
+  max-width: 340px;
+  padding: 0 var(--gutter);
+  color: var(--muted);
+}
+
+.gate-claim p {
+  margin: var(--space-2) 0 0;
+}
+
+.gate-claim .gate-claim-lead {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-title);
+  font-weight: 600;
+  line-height: var(--line-title);
+}
+
+.gate-main {
+  grid-area: main;
+  display: flex;
+  align-items: center;
+  padding: 48px var(--gutter) 48px 64px;
+  border-left: 1px solid var(--border);
+  background: var(--sheet);
+}
+
+.gate-form {
+  width: 100%;
+  max-width: 400px;
+}
+
+.gate-facts {
+  grid-area: facts;
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--gutter);
+  font-size: var(--text-meta);
+  line-height: var(--line-meta);
+}
+
+.gate-facts dt {
+  color: var(--muted);
+}
+
+.gate-facts dd {
+  margin: 2px 0 0;
+}
+
+.path {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+
+/* ---- Vault: the L-shaped frame and the sheet ----------------------------------------- */
+
+.vault {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  grid-template-rows: var(--topbar-height) minmax(0, 1fr);
+  height: 100%;
+}
+
+.sidebar {
+  grid-column: 1;
+  grid-row: 1 / 3;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  background: var(--frame);
+  /* A thin, darker thumb on the frame's own ground (WebView2 and WebKit both read these). */
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+
+.sidebar .brand {
+  flex: none;
+  height: var(--topbar-height);
+  padding: 0 var(--space-4);
+}
+
+.group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-3) var(--space-1) var(--space-4);
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--line-meta);
+}
+
+.project-list {
+  margin: 0;
+  padding: 0 var(--space-2);
+  list-style: none;
+}
+
+.project,
+.side-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: 32px;
+  margin: 1px 0;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: default;
+  transition: background-color var(--fast);
+}
+
+.project:hover,
+.side-row:hover {
+  background: var(--frame-hover);
+}
+
+.project[aria-current="true"] {
+  background: var(--active);
+}
+
+.project-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-count {
+  color: var(--muted);
+  font-size: var(--text-meta);
+}
+
+.side-foot {
+  margin-top: auto;
+  padding: var(--space-4) var(--space-2) var(--space-3);
+}
+
+/* The auto-lock timer, in the top bar beside Lock: the time left over its track. */
+.autolock {
+  display: grid;
+  gap: 3px;
+  width: 92px;
+}
+
+.autolock-text {
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.scrim,
+.menu-btn {
+  display: none;
+}
+
+/* One row, left to right: search, the auto-lock timer and Lock, then Commands at the end.
+   Flex, not a grid, so nothing can slide over the search field when the window narrows. */
+.topbar {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-right: var(--space-2);
+}
+
+.search {
+  flex: 0 1 480px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: var(--control-height);
+  padding: 0 6px 0 10px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+}
+
+.search:focus-within {
+  outline: var(--ring);
+  outline-offset: 1px;
+}
+
+.search input[type="search"] {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.search input[type="search"]:focus-visible {
+  outline: none;
+}
+
+.shortcut-hint {
+  display: inline-flex;
+  flex: none;
+}
+
+.palette-btn .icon {
+  display: none;
+}
+
+.lock-group {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.topbar-actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.sheet {
+  grid-column: 2;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin-right: var(--space-2);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sheet);
+  background: var(--sheet);
+}
+
+.sheet-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--gutter) var(--gutter) var(--space-4);
+}
+
+.sheet-title {
+  min-width: 0;
+}
+
+.sheet-title h1 {
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  margin-top: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-label);
+  line-height: var(--line-label);
+}
+
+.sheet-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--gutter) var(--gutter);
+}
+
+/* The shortcut list's table, here so the keys table's stronger row rules come after it. */
+.shortcut-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.shortcut-table tr {
+  border-bottom: 1px solid var(--rule);
+}
+
+.shortcut-table th,
+.shortcut-table td {
+  height: 36px;
+  padding: 0;
+  font-weight: 400;
+}
+
+.shortcut-table th {
+  text-align: left;
+}
+
+.shortcut-table td {
+  text-align: right;
+}
+
+/* ---- The keys table ------------------------------------------------------------------ */
+
+.keys {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.keys thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 32px;
+  padding: 0 var(--space-2);
+  border-bottom: 1px solid var(--border);
+  background: var(--sheet);
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--line-meta);
+  font-weight: 400;
+  text-align: left;
+}
+
+.keys .col-key {
+  width: 40%;
+}
+
+.keys .col-when {
+  width: 128px;
+  text-align: right;
+}
+
+.keys .col-actions {
+  width: 144px;
+}
+
+.keys tbody tr {
+  height: var(--row-height);
+  border-bottom: 1px solid var(--rule);
+  transition: background-color var(--fast);
+}
+
+.keys tbody tr:hover {
+  background: var(--raised);
+}
+
+.keys tbody tr:focus-visible {
+  outline: var(--ring);
+  outline-offset: -2px;
+}
+
+.keys tbody th,
+.keys td {
+  padding: 6px var(--space-2);
+  text-align: left;
+  font-weight: 400;
+  vertical-align: middle;
+}
+
+/* The selected row's marker: a 2px accent bar inside the row's left edge. */
+.keys tbody tr:focus-within > th {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.cell-key {
+  font-family: var(--mono);
+  font-size: var(--text-label);
+  overflow-wrap: anywhere;
+}
+
+.when-inline {
+  display: none;
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: var(--text-meta);
+  line-height: var(--line-meta);
+}
+
+.value-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.mask {
+  color: var(--muted);
+}
+
+.value {
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: var(--text-label);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.keys .cell-when {
+  color: var(--muted);
+  font-size: var(--text-label);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.keys tr.editing .cell-value {
+  padding-top: var(--space-1);
+  padding-bottom: var(--space-1);
+}
+
+.keys tr.editing input[type="password"],
+.keys tr.editing input[type="text"] {
+  height: var(--control-height);
+  font-family: var(--mono);
+  font-size: var(--text-label);
+}
+
+.keys tr.editing textarea.secret {
+  min-height: var(--control-height);
+  padding-block: 5px;
+  font-size: var(--text-label);
+}
+
+.empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding: var(--gutter) var(--space-2);
+}
+
+.empty p {
+  color: var(--muted);
+}
+
+.empty .btn {
+  margin-top: var(--space-2);
+}
+
+/* ---- Notes: the list beside the editor ------------------------------------------------ */
+
+.notes-entry {
+  margin-top: var(--space-2);
+}
+
+.notes-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) minmax(0, 2fr);
+  gap: var(--space-4);
+  min-height: 0;
+  padding: 0 var(--gutter) var(--gutter);
+}
+
+.notes-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 0;
+}
+
+.note-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.note-item {
+  display: grid;
+  width: 100%;
+  margin: 1px 0;
+  padding: 6px var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: default;
+  transition: background-color var(--fast);
+}
+
+.note-item:hover {
+  background: var(--raised);
+}
+
+.note-item[aria-current="true"] {
+  background: var(--active);
+}
+
+.note-item-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-item-when,
+.note-empty,
+.note-placeholder,
+.note-status,
+.note-size {
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--line-meta);
+}
+
+.note-editor {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.note-text-field {
+  flex: 1;
+  min-height: 0;
+}
+
+.note-text {
+  flex: 1;
+  width: 100%;
+  min-height: 120px;
+  padding: var(--space-2) 10px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--text-body);
+  line-height: var(--line-body);
+  resize: none;
+}
+
+.note-text[aria-invalid="true"] {
+  border-color: var(--negative);
+}
+
+.note-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.note-status {
+  flex: 1;
+  min-width: 0;
+}
+
+.note-size-over {
+  color: var(--negative);
+}
+
+.note-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* A row's menu floats, so it has a shadow. Position comes from vault.js. */
+.menu {
+  position: fixed;
+  inset: auto;
+  min-width: 160px;
+  margin: 0;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--sheet);
+  color: var(--text);
+  box-shadow: var(--shadow-float);
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: 32px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: default;
+}
+
+.menu-item:hover {
+  background: var(--raised);
+}
+
+.menu-item-danger,
+.menu-item-danger .icon {
+  color: var(--negative);
+}
+
+/* ---- Status strip -------------------------------------------------------------------- */
+
+.statusbar {
+  display: flex;
+  align-items: center;
+  min-height: var(--status-height);
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: 0 var(--space-3);
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--line-meta);
+}
+
+.status-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.status-text p {
+  overflow-wrap: anywhere;
+}
+
+#msg {
+  color: var(--text);
+}
+
+#err {
+  color: var(--negative);
+}
+
+.status-side {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.clip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text);
+}
+
+.clip .track {
+  width: 64px;
+}
+
+/* ---- Dialogs ------------------------------------------------------------------------- */
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.dialog {
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--sheet);
+  color: var(--text);
+  box-shadow: var(--shadow-float);
+}
+
+.dialog[open] {
+  animation: dialog-in var(--dialog-in);
+}
+
+.dialog::backdrop {
+  background: var(--scrim);
+}
+
+.dialog-wide {
+  width: min(640px, calc(100vw - 32px));
+}
+
+.dialog-settings {
+  width: min(720px, calc(100vw - 32px));
+}
+
+.dialog-palette {
+  width: min(560px, calc(100vw - 32px));
+  margin-top: 15vh;
+  overflow: hidden;
+}
+
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) 0 var(--gutter);
+}
+
+.dialog-body {
+  padding: var(--space-3) var(--gutter) var(--gutter);
+}
+
+.dialog-body > p,
+.dialog-intro {
+  margin-bottom: var(--space-4);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin: var(--gutter) calc(var(--gutter) * -1) calc(var(--gutter) * -1);
+  padding: var(--space-4) var(--gutter);
+  border-top: 1px solid var(--rule);
+}
+
+.recovery-key {
+  display: grid;
+  grid-template-columns: repeat(4, max-content);
+  gap: var(--space-2) var(--gutter);
+  margin: var(--space-4) 0;
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+  font-family: var(--mono);
+  font-size: var(--text-section);
+  line-height: var(--line-section);
+}
+
+.key-actions {
+  margin-bottom: var(--space-4);
+}
+
+/* ---- Generator ----------------------------------------------------------------------- */
+
+.gen-well {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 52px;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+}
+
+.gen-value {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: var(--text-section);
+  line-height: var(--line-section);
+  overflow-wrap: anywhere;
+}
+
+.gen-length {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.gen-length input[type="range"] {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+}
+
+.gen-length-value {
+  font-size: var(--text-label);
+}
+
+.gen-strength {
+  margin-top: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--line-meta);
+}
+
+.gen-sets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+  margin: var(--space-4) 0;
+  padding: 0;
+  border: 0;
+}
+
+.gen-sets legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-size: var(--text-label);
+  line-height: var(--line-label);
+  font-weight: 500;
+}
+
+/* ---- Settings ------------------------------------------------------------------------ */
+
+.set-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-2) var(--gutter);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--rule);
+}
+
+.set-row:first-child {
+  padding-top: var(--space-1);
+  border-top: 0;
+}
+
+.set-row:last-child {
+  padding-bottom: 0;
+}
+
+.set-text p {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: var(--text-label);
+  line-height: var(--line-label);
+}
+
+.set-actions,
+.set-buttons {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.verify-result {
+  grid-column: 1 / -1;
+  font-size: var(--text-label);
+  line-height: var(--line-label);
+}
+
+.verify-result:empty {
+  display: none;
+}
+
+/* ---- Shortcuts and the palette ------------------------------------------------------- */
+
+.shortcut-groups {
+  display: grid;
+  gap: var(--gutter);
+}
+
+.shortcut-groups h3 {
+  margin-bottom: var(--space-1);
+}
+
+.dialog-palette .dialog-body {
+  padding: 0;
+}
+
+.palette-input[type="text"] {
+  height: 44px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--text-section);
+}
+
+.palette-input[type="text"]:focus-visible {
+  outline: var(--ring);
+  outline-offset: -2px;
+}
+
+.palette-list {
+  max-height: min(360px, 50vh);
+  margin: 0;
+  padding: var(--space-1);
+  overflow: auto;
+  list-style: none;
+}
+
+.palette-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  height: 36px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-control);
+  cursor: default;
+}
+
+.palette-item[aria-selected="true"] {
+  background: var(--active);
+}
+
+.palette-empty {
+  padding: var(--space-3);
+  color: var(--muted);
+}
+
+/* ---- Narrow windows (the app's smallest is 640 × 480) --------------------------------- */
+
+@media (max-width: 759px) {
+  .gate {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 56px auto auto;
+    grid-template-areas:
+      "brand"
+      "main"
+      "facts";
+  }
+
+  .gate-brand {
+    display: flex;
+    align-items: center;
+    padding: 0 var(--space-4);
+  }
+
+  .gate-main {
+    padding: var(--gutter) var(--space-4);
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+
+  .gate-facts {
+    padding: 0 var(--space-4) var(--gutter);
+    background: var(--sheet);
+  }
+
+  /* narrow: the form needs the room; the facts below still say what protects the vault */
+  .gate-claim {
+    display: none;
+  }
+
+  .vault {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 20;
+    display: none;
+    width: min(280px, 85vw);
+    box-shadow: var(--shadow-float);
+  }
+
+  .vault.nav-open .sidebar {
+    display: flex;
+  }
+
+  .vault.nav-open .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: block;
+    background: var(--scrim);
+  }
+
+  .topbar {
+    grid-column: 1;
+    padding-left: var(--space-2);
+  }
+
+  .topbar .search {
+    flex: 1 1 auto;
+  }
+
+  .topbar .menu-btn {
+    display: inline-flex;
+  }
+
+  .topbar .btn-label,
+  .topbar .shortcut-hint {
+    display: none;
+  }
+
+  .topbar .palette-btn .icon {
+    display: inline-block;
+  }
+
+  /* narrow: the label leaves the screen but stays the button's name */
+  .topbar .palette-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .sheet {
+    grid-column: 1;
+    margin-left: var(--space-2);
+  }
+
+  .sheet-head {
+    padding: var(--space-4) var(--space-4) var(--space-3);
+  }
+
+  .table-wrap,
+  .notes-body {
+    padding: 0 var(--space-4) var(--space-4);
+  }
+
+  .keys .col-key {
+    width: 50%;
+  }
+
+  .keys .col-when,
+  .keys .cell-when {
+    display: none;
+  }
+
+  .keys .when-inline {
+    display: block;
+  }
+
+  .set-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .set-actions,
+  .set-buttons {
+    align-items: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog[open] {
+    animation-name: fade-in;
+  }
+}
+
+/* Last, so it wins over any display set above at the same specificity. */
+[hidden] {
+  display: none;
+}

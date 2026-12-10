@@ -1,0 +1,9 @@
+# Every issue starts from a template, so a report arrives with what is needed to act on it.
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security hole
+    url: https://github.com/akshit-bansal11/salted/security/advisories/new
+    about: Privately, as a security advisory. Please do not open a public issue for something exploitable.
+  - name: Ask for help by email
+    url: https://makeitsalted.com/#support
+    about: Write to support@makeitsalted.app. Never send a master password, recovery key or vault file.

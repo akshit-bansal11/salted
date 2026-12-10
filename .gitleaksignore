@@ -1,0 +1,7 @@
+# Fake fixture values in the first e2e commit (11ad617), flagged by the
+# generic-api-key rule. They were never secrets and were replaced with
+# obviously fake values in the next commit; history keeps them, so their
+# fingerprints are listed here. Never add a real finding to this file.
+11ad617c78c9cca0397ba40eb247043fd110b8c6:e2e/harness.js:generic-api-key:14
+11ad617c78c9cca0397ba40eb247043fd110b8c6:e2e/privacy.spec.js:generic-api-key:47
+11ad617c78c9cca0397ba40eb247043fd110b8c6:e2e/keys.spec.js:generic-api-key:4

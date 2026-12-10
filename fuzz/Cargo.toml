@@ -1,0 +1,29 @@
+[package]
+name = "salted-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4.13"
+salted-core = { path = "../crates/salted-core" }
+
+# Its own workspace: cargo-fuzz builds on nightly with sanitizer flags.
+[workspace]
+
+[[bin]]
+name = "parse_vault"
+path = "fuzz_targets/parse_vault.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "verify_release"
+path = "fuzz_targets/verify_release.rs"
+test = false
+doc = false
+bench = false

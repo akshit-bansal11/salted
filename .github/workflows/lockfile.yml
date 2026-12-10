@@ -1,0 +1,65 @@
+# Mechanical housekeeping on a runner, committed back to the branch it ran on:
+# resolves Cargo.lock, applies rustfmt and Biome's safe fixes. The maintainer's machine runs no Rust
+# toolchain, so after a Cargo.toml change or a formatting failure in the gate:
+#   gh workflow run lockfile.yml --ref <branch>
+# (The file keeps its old name: workflow_dispatch only sees workflows that exist
+# on the default branch.)
+name: lockfile
+on:
+  workflow_dispatch:
+    inputs:
+      update:
+        description: Crates to move to their newest compatible version (space-separated), for an advisory or a yanked crate
+        required: false
+        default: ""
+permissions:
+  contents: write
+jobs:
+  lock:
+    # Never writes to main: main changes only through reviewed pull requests.
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable branch, 2026-09-27
+        with:
+          toolchain: stable
+          components: rustfmt
+      # An existing lock only gains what Cargo.toml added; nothing else moves.
+      - run: if [ -f Cargo.lock ]; then cargo update --workspace; else cargo generate-lockfile; fi
+      - name: Update the named crates
+        if: inputs.update != ''
+        env:
+          CRATES: ${{ inputs.update }}
+        run: |
+          for c in $CRATES; do
+            case "$c" in *[!a-z0-9_-]*) echo "::error::bad crate name: $c"; exit 1;; esac
+            set -- "$@" -p "$c"
+          done
+          cargo update "$@"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      # The site and e2e lockfiles: resolved here, installed with npm ci in CI.
+      - working-directory: site
+        run: npm install --package-lock-only --ignore-scripts
+      # The site's own formatter, so the lockfile commit never leaves it unformatted.
+      - working-directory: site
+        run: npm ci --ignore-scripts && npm run format
+      - working-directory: e2e
+        run: npm install --package-lock-only --ignore-scripts
+      - run: cargo fmt --all
+      # Biome: formatting and safe fixes only (never --unsafe).
+      - run: npx --yes @biomejs/biome@2.6.10 check --write ui e2e
+      - name: Commit if anything changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -u
+          git add Cargo.lock e2e/package-lock.json site/package-lock.json
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+          else
+            git commit -m "style: cargo fmt, biome fixes, regenerate lockfiles"
+            git push
+          fi

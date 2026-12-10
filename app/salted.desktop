@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name={{name}}
+{{#if comment}}
+Comment={{comment}}
+{{/if}}
+Exec={{exec}}
+Icon={{icon}}
+Terminal=false
+Categories=Utility;Security;
+Keywords=password;vault;secret;key;env;recovery;backup;
+StartupWMClass=salted
+StartupNotify=true

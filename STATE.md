@@ -1,0 +1,34 @@
+# STATE.md — Salted
+
+Snapshot, rewritten in place. Last updated 2026-12-10 (repository recreated).
+
+## Where it stands
+
+- **Salted 1.0.0, rebuilt from scratch, not released.** The owner said on 2026-12-09 to build the app fully before any release: no `salted-v*` tag until then. Release key made by the owner 2026-12-09 (public half in `crates/salted-core/release-key.pub`, secret in the `release` environment as `SALTED_SIGNING_KEY`).
+- 2026-12-10: the repository was deleted and created again with all of the above as one commit on `main` (DECISIONS.md). All work since goes through pull requests.
+- Stack (recorded in `TECH-STACK.md`): Rust workspace (`crates/salted-core`, `crates/salted-sign`, `app` on Tauri 2.13), plain-JS page in `ui/`, static site in `site/`. Design: `docs/DESIGN.md`. Theme "Rock Salt" in both `ui/app.css` and `site/app/globals.css` (DECISIONS.md).
+- CI on the same tree before the recreation (old repository, commit a0a42c2): every job green, `ci-ok` included, on Windows, macOS and Linux, page journeys in Chromium and WebKit.
+- 2026-12-09 bug hunt: three reviews (core, shell, page), fixes, then an independent final review and its fixes. Fixed, each with a test: an orphaned `.bak` is kept as `vault.salted.bak.orphan-<secs>` by create, restore and migration, never overwritten; an issued recovery key is never lost and stays unconfirmed until typed back, with confirmation tied to that key's token; no key is shown after a lock; export writes atomically and refuses the data folder; lockout clamped to 15 min and written back; idle lock counts wall-clock time, so a long sleep locks; the old Saltcellar vault is copied in once (marker file); hidden values sit in password inputs; dialogs cannot close mid-request. Accepted limits are in `OPEN_ITEMS.md`.
+- 2026-12-10, at the owner's request: master passwords compared in NFC (NIST SP 800-63B Rev. 4 section 3.1.1.2), a wiping global allocator in the app, lock on OS sleep and screen lock on all three OSes, the GTK file dialog on Linux, and the watcher reading without the file lock.
+- 2026-12-10: encrypted notes inside the vault (docs/DESIGN.md "Notes (in the body)"), with import, overwrite-and-delete of the imported original (identity and SHA-512 checked through the open handle), plain export after a warning, autosave and conflict checks. Deep-reviewed; findings fixed.
+- Repository set up like Edgepad: ruleset "Protect main" (no deletion or force-push, pull request with squash merge, `ci-ok` required), ruleset "Protect release tags" (`salted-v*`, admins only), SHA-pinned actions required, read-only workflow token, CodeQL default setup, secret scanning with push protection, Dependabot alerts and security updates, private vulnerability reporting, `release` environment with the owner as required reviewer and only `salted-v*` tags.
+
+## Measured (CI, ubuntu-22.04, run 47496835084)
+
+| What | Result | Target |
+| --- | --- | --- |
+| Unlock, Argon2id 128 MiB (format v1 default then), 1,000 entries | 273 ms | ≤ 1 s, now at 256 MiB: CI re-measures |
+| Save one entry in 1,000 | 1.70 ms | ≤ 50 ms |
+| Peak RSS of the benchmark process | 191 MB (at 128 MiB) | < 450 MiB (raised for Argon2id 256 MiB; CI re-measures) |
+| Core tests | 82 unit/property + 4 known-answer, all pass | |
+| Fuzzing, 60 s per target | parse_vault 16.9 M, verify_release 22.9 M runs; no crash | |
+
+## Not verified
+
+- The page is driven in Chromium and WebKit by `e2e/` against a fake Rust side (`e2e/fake-tauri.js`). The real Windows app was tried by the owner on 2026-12-10 (migration, unlock, lock, notes); the rest of the screens only against the fake (`OPEN_ITEMS.md`).
+- macOS and Linux builds not run on hardware.
+- `release.yml` has never run: it needs the release key (`OPEN_ITEMS.md`).
+
+## Housekeeping on CI
+
+No Rust or Node toolchain runs on the maintainer's machine. After a `Cargo.toml` change or a format failure: `gh workflow run lockfile.yml --ref <branch>`. It commits the lockfile, `cargo fmt` and Biome's safe fixes. Its commit does not start CI; push again afterwards.

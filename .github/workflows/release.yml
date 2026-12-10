@@ -1,0 +1,295 @@
+# Builds, checksums, signs (Ed25519 + ML-DSA-87) and attests a release, then
+# opens it as a DRAFT. Nothing is published until the maintainer publishes the
+# draft by hand.
+#
+# Tags are `salted-vX.Y.Z`; the rebuilt app starts again at 1.0.0.
+#
+# The signing key is kept away from the build. The build jobs run every crate and tool they download with no key
+# anywhere on the machine. Only the sign job reads SALTED_SIGNING_KEY, in one step: it builds its own salted-sign
+# from this run's commit with no shared cache, never runs a binary another job made, and treats the downloaded
+# files as data to sum and sign. The secret lives in the `release` environment, which waits for the owner's
+# approval and admits only `salted-v*` tags, so a workflow edited on some branch cannot reach it.
+#
+# Every `uses:` is pinned to a commit SHA with its tag in a trailing comment; Dependabot moves both.
+name: release
+
+on:
+  push:
+    tags: ["salted-v*"]
+  workflow_dispatch: # a dry run: builds, sums and signs, no release
+
+permissions:
+  contents: read
+
+# A release run must never be cancelled by a newer one.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  LINUX_DEPS: libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: version
+        name: Tag, Cargo.toml and tauri.conf.json agree
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          cargo_version=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          tauri_version=$(grep -m1 '"version"' app/tauri.conf.json | cut -d'"' -f4)
+          if [ "$cargo_version" != "$tauri_version" ]; then
+            echo "Cargo.toml says $cargo_version, tauri.conf.json says $tauri_version" >&2; exit 1
+          fi
+          if [ "$REF_TYPE" = "tag" ] && [ "$REF_NAME" != "salted-v$cargo_version" ]; then
+            echo "Tag $REF_NAME does not match version $cargo_version" >&2; exit 1
+          fi
+          echo "version=$cargo_version" >> "$GITHUB_OUTPUT"
+      # Checked first, before any build and before the owner's approval: a tag with no changelog section would
+      # otherwise fail only at the very end, after the approval was spent. The release notes are that section.
+      - name: The changelog has this version
+        if: github.ref_type == 'tag'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if ! grep -qF "## [$VERSION]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## [$VERSION]' section"
+            exit 1
+          fi
+
+  build:
+    needs: version
+    timeout-minutes: 60
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - name: windows
+            os: windows-latest
+            args: --no-bundle
+          - name: macos
+            os: macos-latest
+            args: --target universal-apple-darwin --bundles app,dmg
+          - name: linux
+            os: ubuntu-22.04
+            args: --bundles appimage,deb,rpm
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+            args: --bundles appimage,deb,rpm
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable branch, 2026-09-27
+        with:
+          toolchain: stable
+      - if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      # install-action falls back to cargo-binstall for tauri-cli, which needs unzip, missing on the
+      # Windows image (actions/partner-runner-images#169). Built from crates.io, pinned to the app's Tauri.
+      - run: cargo install tauri-cli --version 2.13.0 --locked
+      - working-directory: app
+        run: cargo tauri build --ci ${{ matrix.args }} -- --locked
+      # The signer CLI ships beside the app, so anyone can check SHA512SUMS.txt.sig without the app.
+      - run: cargo build --release --locked -p salted-sign
+      - name: Name the files for the version
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          NAME: ${{ matrix.name }}
+        run: |
+          mkdir release
+          case "$NAME" in
+            windows)
+              cp target/release/salted.exe "release/Salted-$VERSION.exe"
+              cp target/release/salted-sign.exe "release/salted-sign-$VERSION-windows-x64.exe" ;;
+            macos)
+              cp target/universal-apple-darwin/release/bundle/dmg/*.dmg "release/Salted-$VERSION-macos-universal.dmg"
+              cp target/release/salted-sign "release/salted-sign-$VERSION-macos-arm64" ;;
+            linux)
+              cp target/release/bundle/appimage/*.AppImage "release/Salted-$VERSION-linux-x86_64.AppImage"
+              cp target/release/bundle/deb/*.deb "release/Salted-$VERSION-linux-amd64.deb"
+              cp target/release/bundle/rpm/*.rpm "release/Salted-$VERSION-linux-x86_64.rpm"
+              cp target/release/salted-sign "release/salted-sign-$VERSION-linux-x86_64" ;;
+            linux-arm64)
+              cp target/release/bundle/appimage/*.AppImage "release/Salted-$VERSION-linux-aarch64.AppImage"
+              cp target/release/bundle/deb/*.deb "release/Salted-$VERSION-linux-arm64.deb"
+              cp target/release/bundle/rpm/*.rpm "release/Salted-$VERSION-linux-aarch64.rpm"
+              cp target/release/salted-sign "release/salted-sign-$VERSION-linux-aarch64" ;;
+          esac
+          ls -l release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-${{ matrix.name }}
+          if-no-files-found: error
+          retention-days: 7
+          path: release/*
+
+  # Takes the sums. Holds no key and publishes nothing.
+  stage:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: release
+      # After the rename in the build jobs, so SHA512SUMS.txt names the files exactly as they are downloaded.
+      - name: Sum the files
+        working-directory: release
+        run: sha512sum -- * > SHA512SUMS.txt && cat SHA512SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
+
+  # The only job that reads SALTED_SIGNING_KEY. It signs SHA512SUMS.txt and nothing else, and waits for the
+  # owner's approval of the `release` environment.
+  # It never runs a binary another job made: a compromised build job (a build script, a dependency, a poisoned
+  # cache) could upload a signer that reads the key. So the signer is built here, from this run's commit, with
+  # no shared cache, and the downloaded files are only data to sum and sign.
+  sign:
+    needs: stage
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release
+    steps:
+      # This run's commit (the tag), for the signer's source and crates/salted-core/release-key.pub.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable branch, 2026-09-27
+        with:
+          toolchain: stable
+      # No rust-cache on purpose: a cache another job wrote must not reach the job that holds the key.
+      - name: Build the signer here
+        run: cargo build --locked --release -p salted-sign
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: release
+      - name: The files match their sums
+        run: |
+          if [ ! -s crates/salted-core/release-key.pub ]; then
+            echo "::error::crates/salted-core/release-key.pub is empty; the app could not check this release" >&2; exit 1
+          fi
+          (cd release && sha512sum -c SHA512SUMS.txt)
+      # The key is in this step's environment only.
+      - name: Sign SHA512SUMS.txt (Ed25519 + ML-DSA-87)
+        env:
+          SALTED_SIGNING_KEY: ${{ secrets.SALTED_SIGNING_KEY }}
+        run: |
+          # Fail closed: an unsigned release is never made.
+          if [ -z "$SALTED_SIGNING_KEY" ]; then
+            echo "::error::The SALTED_SIGNING_KEY secret is not set in the release environment; see docs/RELEASING.md" >&2; exit 1
+          fi
+          target/release/salted-sign sign release/SHA512SUMS.txt
+      # The key built into the app must verify what was just signed.
+      - name: Verify the signature with the app's built-in key
+        run: target/release/salted-sign verify crates/salted-core/release-key.pub release/SHA512SUMS.txt release/SHA512SUMS.txt.sig
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sums-sig
+          path: release/SHA512SUMS.txt.sig
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [version, sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      # Both for the provenance attestation: a token to prove which workflow ran, and the right to store it.
+      id-token: write
+      attestations: write
+    steps:
+      # Checkout first: it cleans the workspace, and would delete artifacts downloaded before it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sums-sig
+          path: release
+      # Tagged releases only. An attestation of a public repository is written to Sigstore's public
+      # transparency log, which would announce a dry run.
+      - name: Attest where the files were built
+        if: github.ref_type == 'tag'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*
+      # The winget manifest with this release's exe hash filled in, for packaging/winget/submit.sh.
+      - name: Fill the winget manifest
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          src="packaging/winget/$VERSION"
+          if [ ! -d "$src" ]; then
+            echo "::warning::No $src folder; copy the newest packaging/winget/ folder to it for the next release."
+            exit 0
+          fi
+          mkdir -p winget
+          cp "$src"/*.yaml winget/
+          # winget's manifest schema accepts only SHA-256 (InstallerSha256), which Salted does not choose;
+          # the hash is taken here from the same exe the signed SHA512SUMS.txt lists.
+          exe="release/Salted-$VERSION.exe"
+          [ -f "$exe" ] || { echo "::error::$exe is not in this release"; exit 1; }
+          sha=$(sha256sum -- "$exe" | cut -d' ' -f1 | tr a-f A-F)
+          sed -i "s/InstallerSha256: .*/InstallerSha256: $sha/" winget/*.installer.yaml
+          grep InstallerSha256 winget/*.installer.yaml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: winget-manifest
+          path: winget/
+          if-no-files-found: ignore
+      - name: Take the notes from the changelog
+        if: github.ref_type == 'tag'
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          awk -v v="$VERSION" '
+            index($0, "## [" v "]") == 1 { on = 1; next }
+            on && index($0, "## [") == 1 { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "::error::CHANGELOG.md has no section for $VERSION"
+            exit 1
+          fi
+      # --draft: never published here. --verify-tag: the tag must already exist on GitHub.
+      - name: Draft the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "Salted $VERSION" --notes-file notes.md
+      - if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-dry-run
+          path: release/*
