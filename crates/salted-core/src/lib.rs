@@ -23,6 +23,7 @@ mod vault;
 pub use error::{Error, Result};
 pub use generator::{Charsets, MAX_LENGTH, MIN_LENGTH, generate as generate_password};
 pub use notes::{MAX_TEXT_BYTES, MAX_TITLE_CHARS, Note, NoteInfo};
+pub use password::MAX_PASSWORD_CHARS;
 pub use shred::{FileStamp, read_text_file};
 pub use store::Store;
 pub use vault::{ChangeKind, Entry, IssuedKey, NewVault, RecoveryKey, Session, check_new_master};
