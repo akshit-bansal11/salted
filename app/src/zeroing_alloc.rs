@@ -88,7 +88,8 @@ mod tests {
             // free below, which `System`, its maker, does.
             unsafe {
                 let bytes = std::slice::from_raw_parts(ptr, layout.size());
-                self.zeroed_at_free.set(Some(bytes.iter().all(|&byte| byte == 0)));
+                self.zeroed_at_free
+                    .set(Some(bytes.iter().all(|&byte| byte == 0)));
                 System.dealloc(ptr, layout);
             }
         }

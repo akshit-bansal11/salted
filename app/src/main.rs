@@ -568,7 +568,10 @@ fn copyable(value: &str) -> Result<(), Failure> {
     if value.len() > MAX_COPY_BYTES {
         return Err(Failure::new(
             "too-large",
-            format!("Salted copies at most {} KiB of text at a time.", MAX_COPY_BYTES / 1024),
+            format!(
+                "Salted copies at most {} KiB of text at a time.",
+                MAX_COPY_BYTES / 1024
+            ),
         ));
     }
     Ok(())
