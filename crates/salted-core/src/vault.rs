@@ -24,7 +24,7 @@ use crate::{
     lockout, names,
     notes::{self, Note, NoteInfo},
     password,
-    store::{History, Store, read_capped},
+    store::{History, Store, read_vault_file},
 };
 
 /// A recovery key as the owner writes it down. Shown once, never stored.
@@ -231,7 +231,7 @@ impl Store {
     /// accepted; what is written is always v2, at today's cost. As in
     /// `create`, an orphaned `.bak` is kept aside (`NewVault::kept_backup`).
     pub fn restore(&self, backup: &Path, master: &str) -> Result<NewVault> {
-        let file = VaultFile::parse(&read_capped(backup)?)?;
+        let file = VaultFile::parse(&read_vault_file(backup)?)?;
         self.locked(|store| {
             if store.exists() {
                 return Err(Error::VaultExists);

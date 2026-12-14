@@ -11,14 +11,14 @@
 
 use std::{
     fs::{self, File},
-    io::{self, Read, Seek, SeekFrom, Write},
+    io::{self, Seek, SeekFrom, Write},
     path::Path,
 };
 
 use sha2::{Digest, Sha512};
 use zeroize::Zeroizing;
 
-use crate::{Error, Result, Session, crypto, notes::MAX_TEXT_BYTES};
+use crate::{Error, Result, Session, crypto, notes::MAX_TEXT_BYTES, store::read_capped};
 
 const NOT_REGULAR: &str =
     "Only a plain text file can be imported, not a folder, a link or a device.";
@@ -73,7 +73,7 @@ pub fn read_text_file(path: &Path) -> Result<(Zeroizing<String>, FileStamp)> {
         return Err(Error::Unsupported(NOT_REGULAR));
     }
     let identity = imp::identity(&file)?;
-    let bytes = read_capped(&file)?;
+    let bytes = read_capped(&file, MAX_TEXT_BYTES as u64)?;
     if bytes.len() > MAX_TEXT_BYTES {
         return Err(Error::TooLarge(
             "This file is larger than 1 MiB, the most a note can hold.".into(),
@@ -161,15 +161,6 @@ fn random_name() -> String {
     crate::release::to_hex(&crypto::random::<16>())
 }
 
-/// At most one byte past the cap, into a buffer that never grows, so no
-/// freed copy of the text is left behind.
-fn read_capped(file: &File) -> io::Result<Zeroizing<Vec<u8>>> {
-    let mut bytes = Zeroizing::new(Vec::with_capacity(MAX_TEXT_BYTES + 1));
-    file.take(MAX_TEXT_BYTES as u64 + 1)
-        .read_to_end(&mut bytes)?;
-    Ok(bytes)
-}
-
 /// The length to overwrite, once the open file is known to be the one
 /// read at import: a regular file with the same identity, one hard link,
 /// and contents with the same hash, read through this handle.
@@ -186,7 +177,7 @@ fn check_same(file: &File, stamp: &FileStamp) -> Result<u64> {
     if imp::links(file).map_err(&checking)? != 1 {
         return Err(Error::Unsupported(LINKED));
     }
-    let bytes = read_capped(file).map_err(&checking)?;
+    let bytes = read_capped(file, MAX_TEXT_BYTES as u64).map_err(&checking)?;
     let digest: [u8; 64] = Sha512::digest(bytes.as_slice()).into();
     if bytes.len() > MAX_TEXT_BYTES || digest != stamp.digest {
         return Err(Error::Unsupported(NOT_THE_ONE));
@@ -535,7 +526,7 @@ mod imp {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use std::{io::Read, path::PathBuf};
 
     use super::*;
 

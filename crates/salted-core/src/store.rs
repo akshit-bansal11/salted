@@ -10,7 +10,7 @@ use std::{
     env,
     ffi::OsString,
     fs::{self, File, OpenOptions},
-    io::{Read, Write},
+    io::{self, Read, Write},
     path::{Path, PathBuf},
     time::{Duration, SystemTime},
 };
@@ -22,6 +22,7 @@ use crate::{
     error::corrupt,
     format::{MAX_FILE_BYTES, VaultFile},
     lockout,
+    notes::MAX_TEXT_BYTES,
 };
 
 /// Every file the app writes is named after the vault, so none collides with
@@ -277,7 +278,7 @@ impl Store {
     }
 
     pub(crate) fn read(&self) -> Result<VaultFile> {
-        match read_capped(&self.vault_path()) {
+        match read_vault_file(&self.vault_path()) {
             Ok(bytes) => VaultFile::parse(&bytes),
             Err(Error::Io(err)) if err.kind() == std::io::ErrorKind::NotFound => {
                 Err(Error::NoVault)
@@ -477,7 +478,7 @@ fn replace(
     drop(out);
     // What reached the disk, not what was meant to: nothing unverified is
     // ever renamed over the vault or copied over the .bak.
-    if !verify(&read_capped(temp)?) {
+    if !verify(&read_vault_file(temp)?) {
         return Err(corrupt(
             "The vault was not saved: the new file did not read back correctly. Nothing was changed.",
         ));
@@ -529,7 +530,7 @@ fn is_vault_temp(name: &str) -> bool {
     hex.len() == 16 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-fn remove_if_present(path: &Path) -> std::io::Result<()> {
+pub(crate) fn remove_if_present(path: &Path) -> std::io::Result<()> {
     match fs::remove_file(path) {
         Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err),
         _ => Ok(()),
@@ -540,7 +541,7 @@ fn remove_if_present(path: &Path) -> std::io::Result<()> {
 /// `path` never crosses file systems.
 fn temp_beside(path: &Path) -> PathBuf {
     let suffix: [u8; 8] = crypto::random();
-    let hex: String = suffix.iter().map(|b| format!("{b:02x}")).collect();
+    let hex = crate::release::to_hex(&suffix);
     let mut name = path.as_os_str().to_owned();
     name.push(format!(".{hex}.tmp"));
     PathBuf::from(name)
@@ -550,7 +551,7 @@ fn temp_beside(path: &Path) -> PathBuf {
 /// `to` is either as it was or complete. What reached the disk must equal
 /// `from` and pass `check` before the rename. `from` is only read.
 fn copy_atomically(from: &Path, to: &Path, check: &dyn Fn(&[u8]) -> bool) -> Result<()> {
-    let bytes = read_capped(from)?;
+    let bytes = read_vault_file(from)?;
     let temp = temp_beside(to);
     let copied = write_and_rename(&temp, to, &bytes, check);
     if copied.is_err() {
@@ -570,7 +571,7 @@ fn write_and_rename(
     out.sync_all()?;
     drop(out);
     // Zeroed on drop: for a note export this is the text in the clear.
-    let back = Zeroizing::new(read_capped(temp)?);
+    let back = Zeroizing::new(read_vault_file(temp)?);
     if back.as_slice() != bytes || !check(&back) {
         return Err(corrupt(
             "The copy did not read back correctly, so nothing was replaced.",
@@ -587,14 +588,21 @@ fn copy_durably(from: &Path, to: &Path) -> std::io::Result<()> {
     OpenOptions::new().write(true).open(to)?.sync_all()
 }
 
+/// Reads at most one byte past `cap` from `reader`; the caller refuses a
+/// result longer than `cap`. The length read is checked, not any metadata, so
+/// a file that grows, a pipe or a device cannot make this read without end.
+/// Up to a note's size is reserved at once and the buffer is wiped on drop, so
+/// a note read from disk leaves no freed copy while it grows.
+pub fn read_capped(reader: impl Read, cap: u64) -> io::Result<Zeroizing<Vec<u8>>> {
+    let reserve = usize::try_from(cap).map_or(MAX_TEXT_BYTES, |c| c.min(MAX_TEXT_BYTES)) + 1;
+    let mut bytes = Zeroizing::new(Vec::with_capacity(reserve));
+    reader.take(cap.saturating_add(1)).read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
 /// Reads a vault or backup file, refusing one too large to be a vault.
-/// The length is checked on what was read, not on the metadata, so a file
-/// that grows between the two is still capped.
-pub(crate) fn read_capped(path: &Path) -> Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    File::open(path)?
-        .take(MAX_FILE_BYTES + 1)
-        .read_to_end(&mut bytes)?;
+pub(crate) fn read_vault_file(path: &Path) -> Result<Vec<u8>> {
+    let mut bytes = read_capped(File::open(path)?, MAX_FILE_BYTES)?;
     if bytes.len() as u64 > MAX_FILE_BYTES {
         return Err(Error::TooLarge(format!(
             "{} is larger than {} MiB, too large to be a vault.",
@@ -602,7 +610,7 @@ pub(crate) fn read_capped(path: &Path) -> Result<Vec<u8>> {
             MAX_FILE_BYTES / (1024 * 1024)
         )));
     }
-    Ok(bytes)
+    Ok(std::mem::take(&mut *bytes))
 }
 
 /// Write access that creates files only their owner can read (0600) on Unix.
@@ -1155,6 +1163,6 @@ mod tests {
         let file = File::create(&path).unwrap();
         file.set_len(MAX_FILE_BYTES + 1).unwrap();
 
-        assert!(matches!(read_capped(&path), Err(Error::TooLarge(_))));
+        assert!(matches!(read_vault_file(&path), Err(Error::TooLarge(_))));
     }
 }

@@ -23,7 +23,7 @@ mod zeroing_alloc;
 
 use std::{
     fs::File,
-    io::{ErrorKind, Read},
+    io::ErrorKind,
     path::{Path, PathBuf},
     sync::{Mutex, MutexGuard},
     thread,
@@ -34,7 +34,7 @@ use dto::{Created, Failure, Generated, Imported, Issued, NoteText, Opened, Snaps
 use file_dialog::Purpose;
 use salted_core::{
     ChangeKind, Charsets, Error, FileStamp, MAX_TITLE_CHARS, Session, Store, check_new_master,
-    clipboard, generate_password, read_text_file, release,
+    clipboard, generate_password, read_capped, read_text_file, release,
 };
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow};
 
@@ -471,19 +471,14 @@ fn read_release_file(path: &Path, cap: u64) -> Result<Vec<u8>, Failure> {
             _ => format!("Salted could not read {which}: {err}"),
         })
     };
-    let mut bytes = Vec::new();
-    File::open(path)
-        .map_err(failed)?
-        .take(cap.saturating_add(1))
-        .read_to_end(&mut bytes)
-        .map_err(failed)?;
+    let mut bytes = read_capped(File::open(path).map_err(failed)?, cap).map_err(failed)?;
     if bytes.len() as u64 > cap {
         return Err(Failure::new(
             "bad-signature",
             format!("{} is too large to be part of a release.", path.display()),
         ));
     }
-    Ok(bytes)
+    Ok(std::mem::take(&mut *bytes))
 }
 
 /// Checks a downloaded release file against the signed `SHA512SUMS.txt`

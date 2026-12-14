@@ -158,10 +158,7 @@ pub fn fail(dir: &Path) -> Error {
 
 pub fn clear(dir: &Path) -> Result<()> {
     memory().remove(dir);
-    match fs::remove_file(dir.join(FILE)) {
-        Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err.into()),
-        _ => Ok(()),
-    }
+    Ok(crate::store::remove_if_present(&dir.join(FILE))?)
 }
 
 /// 1s, 2s, 4s ... capped at 30s.
