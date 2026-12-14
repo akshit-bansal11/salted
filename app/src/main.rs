@@ -33,8 +33,8 @@ use std::{
 use dto::{Created, Failure, Generated, Imported, Issued, NoteText, Opened, Snapshot, Status};
 use file_dialog::Purpose;
 use salted_core::{
-    ChangeKind, Charsets, Error, FileStamp, MAX_PASSWORD_CHARS, MAX_TITLE_CHARS, Session, Store,
-    check_new_master, clipboard, generate_password, read_text_file, release,
+    ChangeKind, Charsets, Error, FileStamp, MAX_TITLE_CHARS, Session, Store, check_new_master,
+    clipboard, generate_password, read_text_file, release,
 };
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow};
 
@@ -54,6 +54,8 @@ const MAX_SUMS_BYTES: u64 = 1024 * 1024;
 /// The most `copy_text` copies: far past any password or key, and a cap on
 /// what the page can make this side encode and hold.
 const MAX_COPY_BYTES: usize = 64 * 1024;
+/// The most `bounded` lets through: far past 1,024 characters in any form.
+const MAX_MASTER_BYTES: usize = 16 * 1024;
 const SUMS: &str = "SHA512SUMS.txt";
 const SUMS_SIG: &str = "SHA512SUMS.txt.sig";
 const NOTHING_TO_SHRED: &str = "Nothing to delete: the imported file is no longer remembered.";
@@ -227,13 +229,15 @@ async fn blocking<T: Send + 'static>(
         .map_err(|err| Failure::io(err.to_string()))?
 }
 
-/// Refuses a master password longer than any that can be set, before any
-/// work: no NFC pass or Argon2 run on whatever length the page sends.
+/// Refuses a master password of absurd size before any work: no NFC pass or
+/// Argon2 run on whatever the page sends. Loose on purpose: a password set
+/// within the 1,024-character rule (counted in NFC by `check_new_master`)
+/// may be longer as typed, and must still open its vault.
 fn bounded(master: &str) -> Result<(), Failure> {
-    if master.chars().count() > MAX_PASSWORD_CHARS {
+    if master.len() > MAX_MASTER_BYTES {
         return Err(Failure::new(
             "too-large",
-            format!("A master password is at most {MAX_PASSWORD_CHARS} characters."),
+            format!("A master password is at most {} KiB.", MAX_MASTER_BYTES / 1024),
         ));
     }
     Ok(())
@@ -1206,12 +1210,22 @@ mod tests {
         assert!(start.elapsed() < Duration::from_secs(1));
     }
 
-    /// Counted in characters: 1,024 two-byte characters pass.
+    /// 1,200 characters as typed (decomposed accents), 600 in NFC: allowed
+    /// as a new password, so it must pass the cap to unlock its vault.
+    #[test]
+    fn a_long_decomposed_password_that_can_be_set_passes_the_cap() {
+        let nfd = "e\u{301}a\u{301}".repeat(300);
+        assert!(nfd.chars().count() > 1024);
+
+        assert!(check_new_master(&nfd).is_ok());
+        assert!(bounded(&nfd).is_ok());
+    }
+
     #[test]
     fn a_master_password_over_the_limit_is_refused() {
-        assert!(bounded(&"\u{e9}".repeat(MAX_PASSWORD_CHARS)).is_ok());
+        assert!(bounded(&"x".repeat(MAX_MASTER_BYTES)).is_ok());
 
-        let refused = bounded(&"x".repeat(MAX_PASSWORD_CHARS + 1)).unwrap_err();
+        let refused = bounded(&"x".repeat(MAX_MASTER_BYTES + 1)).unwrap_err();
 
         assert_eq!(refused.code, "too-large");
     }

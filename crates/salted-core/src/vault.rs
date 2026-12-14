@@ -1018,6 +1018,10 @@ mod tests {
 
         assert!(check_new_master(&nfd).is_ok());
         assert!(password::check_new("master", &nfd).is_err());
+        // And a vault made with it opens with it, as typed.
+        let (_dir, store) = store();
+        store.create(&nfd, false).unwrap();
+        assert!(store.unlock(&nfd).is_ok());
     }
 
     /// The re-ask needs no session: another `Store` on the same folder

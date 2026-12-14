@@ -11,7 +11,7 @@
 use crate::{Error, Result};
 
 pub const MIN_PASSWORD_CHARS: usize = 15;
-pub const MAX_PASSWORD_CHARS: usize = 1024;
+const MAX_PASSWORD_CHARS: usize = 1024;
 const BLOCKLIST: &str = include_str!("common-passwords.txt");
 
 pub fn check_new(label: &str, password: &str) -> Result<()> {
