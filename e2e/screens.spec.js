@@ -119,14 +119,11 @@ const SCREENS = {
     await page.getByRole("button", { name: "Create vault" }).click();
     await expect(page.getByRole("dialog", { name: "Save your recovery key" })).toBeVisible();
   },
-  // The project sheet that replaces the sidebar below 760 px; wide windows show the vault.
+  // The project sheet that replaces the sidebar below 760 px; skipped at wide sizes below.
   "narrow-nav": async (page) => {
     await openSeeded(page);
-    const menu = page.getByRole("button", { name: "Projects and tools" });
-    if (await menu.isVisible()) {
-      await menu.click();
-      await expect(page.getByRole("navigation", { name: "Projects" })).toBeVisible();
-    }
+    await page.getByRole("button", { name: "Projects and tools" }).click();
+    await expect(page.getByRole("navigation", { name: "Projects" })).toBeVisible();
   },
 };
 
@@ -135,6 +132,7 @@ for (const scheme of SCHEMES) {
     for (const [name, reach] of Object.entries(SCREENS)) {
       test(`screen ${name} ${width}x${height} ${scheme}`, async ({ page, browserName }) => {
         test.skip(browserName !== "chromium", "One engine is enough to look at.");
+        test.skip(name === "narrow-nav" && width >= 760, "A wide window shows the sidebar.");
         await page.setViewportSize({ width, height });
         await page.emulateMedia({ colorScheme: scheme });
         await reach(page);

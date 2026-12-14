@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addKey, openAddForm, openVault, rowAction } from "./harness.js";
+import { addKey, openAddForm, openVault, rowAction, skipTime, UNDO_MS } from "./harness.js";
 
 const SECRET = "fake-token-value-0002";
 
@@ -63,7 +63,7 @@ test("the new-value field has its own show and hide control", async ({ page }) =
   const value = form.getByLabel("Value", { exact: true });
   await value.fill("typed-by-hand");
   await expect(value).toHaveAttribute("type", "password");
-  await expect(page.locator("textarea.secret")).toHaveCount(0);
+  await expect(form.getByRole("textbox", { name: "Value", exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Show the new value" }).click();
   await expect(value).toHaveJSProperty("localName", "textarea");
@@ -106,13 +106,20 @@ test("an empty edit is refused and cancel keeps the old value", async ({ page })
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Enter a value for STRIPE_KEY, or cancel")).toBeVisible();
 
+  // The empty field differs from the saved value, so leaving asks first.
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  const discard = page.getByRole("dialog", { name: "Discard what you typed?" });
+  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await expect(page.getByLabel("New value for STRIPE_KEY")).toBeFocused();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await discard.getByRole("button", { name: "Discard" }).click();
   await expect(page.getByLabel("New value for STRIPE_KEY")).toHaveCount(0);
   await page.getByRole("button", { name: "Copy value of STRIPE_KEY" }).click();
   await expect.poll(() => clipboard(page)).toBe(SECRET);
 });
 
 test("delete asks first; cancel keeps the key, confirm removes it", async ({ page }) => {
+  await page.clock.install();
   await vaultWithStripeKey(page);
   const dialog = page.getByRole("dialog", { name: "Delete STRIPE_KEY?" });
 
@@ -127,7 +134,89 @@ test("delete asks first; cancel keeps the key, confirm removes it", async ({ pag
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("row", { name: /STRIPE_KEY/ })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "No keys in default yet" })).toBeVisible();
-  expect(await page.evaluate(() => window.__fake.rows.size)).toBe(0);
+  // The row is gone at once; the vault drops it when the time to undo is over.
+  expect(await page.evaluate(() => window.__fake.rows.size)).toBe(1);
+  await skipTime(page, UNDO_MS);
+  await expect.poll(() => page.evaluate(() => window.__fake.rows.size)).toBe(0);
+});
+
+/** @param {import("@playwright/test").Page} page @param {string} key */
+async function deleteKey(page, key) {
+  await (await rowAction(page, key, "Delete")).click();
+  const dialog = page.getByRole("dialog", { name: `Delete ${key}?` });
+  await dialog.getByRole("button", { name: `Delete ${key}` }).click();
+  await expect(dialog).toBeHidden();
+}
+const storedKeys = (page) =>
+  page.evaluate(() => [...window.__fake.rows.values()].map((row) => row.key).sort());
+const undo = (page) => page.getByRole("button", { name: "Undo" });
+
+test("delete, then Undo: the key comes back and the vault never heard of it", async ({ page }) => {
+  await page.clock.install();
+  await openVault(page);
+  await deleteKey(page, "API_TOKEN");
+  await expect(page.getByRole("row", { name: /API_TOKEN/ })).toHaveCount(0);
+  await expect(page.getByText("Deleted API_TOKEN ·")).toBeVisible();
+  await expect(page.getByRole("row", { name: /DB_PASSWORD/ })).toBeFocused();
+
+  await undo(page).click();
+  await expect(page.getByRole("row", { name: /API_TOKEN/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /API_TOKEN/ })).toBeFocused();
+  await expect(page.getByText("Restored API_TOKEN.")).toBeVisible();
+  await expect(undo(page)).toBeHidden();
+  // Past the old deadline, nothing is sent.
+  await skipTime(page, UNDO_MS + 1000);
+  expect(await page.evaluate(() => window.__fake.calls.includes("delete_key"))).toBe(false);
+  expect(await storedKeys(page)).toEqual(["API_TOKEN", "DB_PASSWORD", "SLACK_WEBHOOK"]);
+});
+
+test("delete, then wait: the key is gone for good and Undo goes away", async ({ page }) => {
+  await page.clock.install();
+  await openVault(page);
+  await deleteKey(page, "API_TOKEN");
+  await expect(undo(page)).toBeVisible();
+  await skipTime(page, UNDO_MS - 3000);
+  expect(await storedKeys(page)).toContain("API_TOKEN");
+  await skipTime(page, 3000);
+  await expect.poll(() => storedKeys(page)).toEqual(["DB_PASSWORD", "SLACK_WEBHOOK"]);
+  await expect(undo(page)).toBeHidden();
+  await expect(page.getByRole("row", { name: /API_TOKEN/ })).toHaveCount(0);
+});
+
+test("delete, then lock: the delete reaches the vault first", async ({ page }) => {
+  await page.clock.install();
+  await openVault(page);
+  await deleteKey(page, "API_TOKEN");
+  await page.keyboard.press("Control+l");
+  await expect(page.getByRole("heading", { level: 1, name: "Unlock your vault" })).toBeVisible();
+  expect(await storedKeys(page)).toEqual(["DB_PASSWORD", "SLACK_WEBHOOK"]);
+  expect(await page.evaluate(() => window.__fake.calls.indexOf("delete_key"))).toBeLessThan(
+    await page.evaluate(() => window.__fake.calls.lastIndexOf("lock")),
+  );
+});
+
+test("a second delete sends the first at once", async ({ page }) => {
+  await page.clock.install();
+  await openVault(page);
+  await deleteKey(page, "API_TOKEN");
+  expect(await storedKeys(page)).toContain("API_TOKEN");
+  await deleteKey(page, "DB_PASSWORD");
+  await expect.poll(() => storedKeys(page)).toEqual(["DB_PASSWORD", "SLACK_WEBHOOK"]);
+  // Only the latest can still be undone.
+  await undo(page).click();
+  await expect(page.getByRole("row", { name: /DB_PASSWORD/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /API_TOKEN/ })).toHaveCount(0);
+});
+
+test("a key re-added under a deleted name is not deleted later", async ({ page }) => {
+  await page.clock.install();
+  await openVault(page);
+  await deleteKey(page, "API_TOKEN");
+  await addKey(page, "API_TOKEN", "a-new-value");
+  await skipTime(page, UNDO_MS);
+  await expect.poll(() => storedKeys(page)).toContain("API_TOKEN");
+  const values = await page.evaluate(() => [...window.__fake.rows.values()].map((r) => r.value));
+  expect(values).toContain("a-new-value");
 });
 
 test("a second project keeps its own keys", async ({ page }) => {
