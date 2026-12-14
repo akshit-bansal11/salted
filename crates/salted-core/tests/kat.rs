@@ -190,7 +190,7 @@ fn hkdf_sha512_matches_wycheproof() {
     for (ikm, salt, info, okm) in cases {
         let (ikm, salt, info, okm) = (hex(ikm), hex(salt), hex(info), hex(okm));
         let mut out = vec![0u8; okm.len()];
-        Hkdf::<Sha512>::new(Some(&salt), &ikm)
+        Hkdf::<Sha512>::new(Some(salt.as_slice()), &ikm)
             .expand(&info, &mut out)
             .unwrap();
         assert_eq!(out, okm);
@@ -208,7 +208,7 @@ fn ml_dsa_87_verifies_the_acvp_sigver_vectors() {
     let fixture = include_str!("fixtures/mldsa87-sigver-acvp.txt");
     let mut checked = 0;
     for line in fixture.lines().filter(|l| !l.starts_with('#')) {
-        let [id, passed, pk, ctx, message, sig] = line.split(' ').collect::<Vec<_>>()[..] else {
+        let &[id, passed, pk, ctx, message, sig] = &line.split(' ').collect::<Vec<_>>()[..] else {
             panic!("malformed fixture line");
         };
         let (pk, ctx, message, sig) = (hex(pk), hex(ctx), hex(message), hex(sig));
