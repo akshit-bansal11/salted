@@ -135,7 +135,7 @@ test("the problem screen shows the message, offers help and recovers with Try ag
   await expect(
     page.getByRole("alert").filter({ hasText: "The vault file could not be read." }),
   ).toBeVisible();
-  await expect(page.getByText("support@makeitsalted.app")).toBeVisible();
+  await expect(page.getByText("support@makeitsalted.com")).toBeVisible();
 
   await page.evaluate(() => {
     window.__fake.problem = "";

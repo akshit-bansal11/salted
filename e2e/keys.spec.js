@@ -270,6 +270,8 @@ test("a lock from the Rust side during the undo window drops the delete and says
   await page.clock.install();
   await openVault(page);
   await deleteKey(page, "API_TOKEN");
+  // The dialog looks closed before its close event queues the delete; wait for the Undo line.
+  await expect(undo(page)).toBeVisible();
   await page.evaluate(() => {
     window.__fake.unlocked = false;
     window.__fake.emit("vault-locked", "stale");
