@@ -112,6 +112,33 @@ mod imp {
         Ok(())
     }
 
+    /// Empties the clipboard and puts the value on it. The exclusion formats
+    /// go first, so the text is never on the clipboard without them.
+    fn fill(opened: &Opened, utf16: &[u8]) -> Result<()> {
+        // SAFETY: the clipboard is open (held by `opened`).
+        if unsafe { EmptyClipboard() } == 0 {
+            return Err(Error::Io(std::io::Error::last_os_error()));
+        }
+        // Windows 10+: keep the value out of clipboard history, cloud sync and
+        // clipboard-monitoring tools.
+        put(
+            opened,
+            register("ExcludeClipboardContentFromMonitorProcessing"),
+            &[0],
+        )?;
+        put(
+            opened,
+            register("CanIncludeInClipboardHistory"),
+            &0u32.to_le_bytes(),
+        )?;
+        put(
+            opened,
+            register("CanUploadToCloudClipboard"),
+            &0u32.to_le_bytes(),
+        )?;
+        put(opened, u32::from(CF_UNICODETEXT), utf16)
+    }
+
     pub fn copy_secret(text: &str) -> Result<u32> {
         let utf16: Zeroizing<Vec<u8>> = Zeroizing::new(
             text.encode_utf16()
@@ -120,41 +147,57 @@ mod imp {
                 .collect(),
         );
         let opened = Opened::new()?;
-        // SAFETY: the clipboard is open (held by `opened`).
-        if unsafe { EmptyClipboard() } == 0 {
-            return Err(Error::Io(std::io::Error::last_os_error()));
+        if let Err(err) = fill(&opened, &utf16) {
+            // Never leave part of a copy behind, such as the text without
+            // the formats that keep it out of history.
+            // SAFETY: the clipboard is open (held by `opened`).
+            unsafe { EmptyClipboard() };
+            return Err(err);
         }
-        put(&opened, u32::from(CF_UNICODETEXT), &utf16)?;
-        // Windows 10+: keep the value out of clipboard history, cloud sync and
-        // clipboard-monitoring tools.
-        put(
-            &opened,
-            register("ExcludeClipboardContentFromMonitorProcessing"),
-            &[0],
-        )?;
-        put(
-            &opened,
-            register("CanIncludeInClipboardHistory"),
-            &0u32.to_le_bytes(),
-        )?;
-        put(
-            &opened,
-            register("CanUploadToCloudClipboard"),
-            &0u32.to_le_bytes(),
-        )?;
-        drop(opened);
+        // Read before closing, so no other program's copy can come between.
         // SAFETY: no inputs; reads a counter.
-        Ok(unsafe { GetClipboardSequenceNumber() })
+        let sequence = unsafe { GetClipboardSequenceNumber() };
+        drop(opened);
+        Ok(sequence)
     }
 
     pub fn clear_if_unchanged(sequence: u32) -> Result<bool> {
+        let _opened = Opened::new()?;
+        // Compared while the clipboard is open, so a copy made between the
+        // check and the clear is never emptied.
         // SAFETY: no inputs; reads a counter.
         if unsafe { GetClipboardSequenceNumber() } != sequence {
             return Ok(false);
         }
-        let _opened = Opened::new()?;
         // SAFETY: the clipboard is open (held by `_opened`).
         Ok(unsafe { EmptyClipboard() } != 0)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use windows_sys::Win32::System::DataExchange::IsClipboardFormatAvailable;
+
+        use super::*;
+
+        /// Uses the real clipboard: the CI runner's, or that of whoever runs
+        /// the tests.
+        #[test]
+        fn a_copy_carries_every_exclusion_format_and_clears_by_its_sequence() {
+            let sequence = copy_secret("salted clipboard test").unwrap();
+
+            for name in [
+                "ExcludeClipboardContentFromMonitorProcessing",
+                "CanIncludeInClipboardHistory",
+                "CanUploadToCloudClipboard",
+            ] {
+                // SAFETY: no pointers; asks about one format.
+                let there = unsafe { IsClipboardFormatAvailable(register(name)) };
+                assert_ne!(there, 0, "{name}");
+            }
+            assert!(clear_if_unchanged(sequence).unwrap());
+            // The clear moved the sequence on: there is nothing to clear twice.
+            assert!(!clear_if_unchanged(sequence).unwrap());
+        }
     }
 }
 
