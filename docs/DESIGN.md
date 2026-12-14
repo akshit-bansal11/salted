@@ -268,9 +268,11 @@ Other places public-key cryptography could appear:
 ## 8. Atomic writes and concurrency
 
 Take an exclusive OS lock on `vault.salted.lock` → re-read → apply one change →
-seal → write temp (0600 on Unix) → fsync → copy current to `.bak` → rename →
-fsync folder → release. Two windows merge instead of overwriting; a window whose
-password key no longer opens the file goes **stale** and locks.
+seal → write temp (0600 on Unix) → fsync → read back and open → copy current to a
+second temp → fsync → rename the new vault over the vault → rename the copy over
+`.bak` (never rewritten in place) → fsync folder → release. Two windows merge
+instead of overwriting; a window whose password key no longer opens the file goes
+**stale** and locks.
 
 ## 9. 1.x app files
 

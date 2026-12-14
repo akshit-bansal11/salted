@@ -1662,21 +1662,20 @@ mod tests {
     }
 
     /// A write that fails after `apply` changed the body (here: a folder
-    /// where the `.bak` copy goes) leaves the session serving what is saved.
+    /// where a deletion's forget flag goes) leaves the session serving what
+    /// is saved.
     #[test]
     fn a_failed_save_does_not_change_what_the_session_serves() {
         let (dir, store) = store();
         let mut session = store.create(MASTER, false).unwrap().session;
         session.put("web", "A", "saved").unwrap();
-        let bak = dir.path().join("vault.salted.bak");
-        fs::remove_file(&bak).unwrap();
-        fs::create_dir(&bak).unwrap();
+        fs::create_dir(dir.path().join("vault.salted.bak-pending-delete")).unwrap();
 
-        assert!(session.put("web", "A", "unsaved").is_err());
-        assert!(session.put("web", "B", "unsaved").is_err());
+        assert!(session.delete_key("web", "A").is_err());
+        assert!(session.delete_project("web").is_err());
+        assert!(session.truncate().is_err());
 
         assert_eq!(session.get("web", "A").unwrap().value, "saved");
-        assert!(session.get("web", "B").is_err());
         assert_eq!(session.entries().len(), 1);
     }
 

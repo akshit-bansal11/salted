@@ -342,7 +342,10 @@ impl Store {
     /// Overwrites `vault.salted.bak` with the vault as it is now, so the
     /// previous version no longer survives beside it.
     fn forget_backup(&self) -> Result<()> {
-        Ok(copy_durably(&self.vault_path(), &self.dir.join(BACKUP))?)
+        let staged = stage_copy(&self.vault_path())?;
+        rename_or_remove(&staged, &self.dir.join(BACKUP))?;
+        let _ = sync_dir(&staged);
+        Ok(())
     }
 
     /// Asks that the `.bak` be dropped at the next successful write. The
@@ -452,8 +455,10 @@ impl Store {
     }
 }
 
-/// Writes `bytes` to `temp`, checks them, keeps the old vault as `backup`,
-/// and renames `temp` over `vault`. An error means `vault` is unchanged.
+/// Writes `bytes` to `temp`, checks them, renames `temp` over `vault`, and
+/// then the old vault over `backup`. An error means `vault` is unchanged.
+/// Once `vault` has changed nothing fails the write: a `backup` that cannot
+/// be replaced keeps an older version.
 fn replace(
     temp: &Path,
     vault: &Path,
@@ -472,14 +477,42 @@ fn replace(
             "The vault was not saved: the new file did not read back correctly. Nothing was changed.",
         ));
     }
-    if vault.is_file() {
-        copy_durably(vault, backup)?;
+    // The `.bak` is only ever replaced whole, by a rename: never rewritten
+    // in place, where a crash could leave it half old, half new.
+    let previous = vault.is_file().then(|| stage_copy(vault)).transpose()?;
+    if let Err(err) = fs::rename(temp, vault) {
+        if let Some(previous) = &previous {
+            let _ = fs::remove_file(previous);
+        }
+        return Err(err.into());
     }
-    fs::rename(temp, vault)?;
+    if let Some(previous) = previous {
+        let _ = rename_or_remove(&previous, backup);
+    }
     // Best effort: some file systems (FUSE, SMB) refuse to sync a folder, and
     // the rename has already landed. SQLite ignores the same error.
     let _ = sync_dir(vault);
     Ok(())
+}
+
+/// Copies the vault at `vault` to a synced temporary file beside it, to be
+/// renamed over the `.bak`. Named like the vault's own temporary files, so
+/// one a crash leaves behind is swept at the next `locked`.
+fn stage_copy(vault: &Path) -> std::io::Result<PathBuf> {
+    let temp = temp_beside(vault);
+    let copied = copy_durably(vault, &temp);
+    if copied.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    copied.map(|()| temp)
+}
+
+fn rename_or_remove(temp: &Path, to: &Path) -> std::io::Result<()> {
+    let renamed = fs::rename(temp, to);
+    if renamed.is_err() {
+        let _ = fs::remove_file(temp);
+    }
+    renamed
 }
 
 /// `vault.salted.` then the 16 lower-case hex digits of `temp_beside`, then `.tmp`.
@@ -949,6 +982,35 @@ mod tests {
         assert!(store.recovery_unconfirmed());
         assert!(store.confirm_recovery("newer").unwrap());
         assert!(!store.recovery_unconfirmed());
+    }
+
+    /// A hard link to the old `.bak` still reads the old bytes afterwards:
+    /// the `.bak` was replaced by a rename, never rewritten in place.
+    #[test]
+    fn the_backup_is_replaced_whole_never_rewritten_in_place() {
+        for history in [History::Keep, History::Forget] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = Store::at(dir.path());
+            fs::write(store.vault_path(), b"current vault").unwrap();
+            fs::write(dir.path().join(BACKUP), b"older backup").unwrap();
+            let held = dir.path().join("held");
+            fs::hard_link(dir.path().join(BACKUP), &held).unwrap();
+
+            store.write(&a_file_to_write(), history, &|_| true).unwrap();
+
+            let expected = match history {
+                History::Keep => b"current vault".to_vec(),
+                History::Forget => a_file_to_write().encode(),
+            };
+            assert_eq!(fs::read(dir.path().join(BACKUP)).unwrap(), expected);
+            assert_eq!(fs::read(&held).unwrap(), b"older backup");
+            let mut left: Vec<_> = fs::read_dir(dir.path())
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name())
+                .collect();
+            left.sort();
+            assert_eq!(left, ["held", VAULT, BACKUP].map(OsString::from));
+        }
     }
 
     /// The flag is on disk before anything replaces the vault (the read-back
