@@ -460,10 +460,10 @@ impl Store {
     }
 }
 
-/// Writes `bytes` to `temp`, checks them, renames `temp` over `vault`, and
-/// then the old vault over `backup`. An error means `vault` is unchanged.
-/// Once `vault` has changed nothing fails the write: a `backup` that cannot
-/// be replaced keeps an older version.
+/// Writes `bytes` to `temp`, checks them, renames a copy of the old vault
+/// over `backup`, then `temp` over `vault`. An error means `vault` is
+/// unchanged. A `backup` that cannot be replaced keeps an older version and
+/// does not fail the write.
 fn replace(
     temp: &Path,
     vault: &Path,
@@ -483,17 +483,14 @@ fn replace(
         ));
     }
     // The `.bak` is only ever replaced whole, by a rename: never rewritten
-    // in place, where a crash could leave it half old, half new.
-    let previous = vault.is_file().then(|| stage_copy(vault)).transpose()?;
-    if let Err(err) = fs::rename(temp, vault) {
-        if let Some(previous) = &previous {
-            let _ = fs::remove_file(previous);
-        }
-        return Err(err.into());
-    }
-    if let Some(previous) = previous {
+    // in place, where a crash could leave it half old, half new. It lands
+    // before the vault changes, so no crash leaves the previous version
+    // only in a temporary file.
+    if vault.is_file() {
+        let previous = stage_copy(vault)?;
         let _ = rename_or_remove(&previous, backup);
     }
+    fs::rename(temp, vault)?;
     // Best effort: some file systems (FUSE, SMB) refuse to sync a folder, and
     // the rename has already landed. SQLite ignores the same error.
     let _ = sync_dir(vault);
