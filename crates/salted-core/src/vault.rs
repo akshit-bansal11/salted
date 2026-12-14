@@ -257,6 +257,24 @@ impl Store {
         })
     }
 
+    /// Asks for the master password again, before an action that takes a
+    /// copy away or cannot be undone. A wrong one counts toward the lockout.
+    /// Needs no session: the caller checks that one is open, and need not
+    /// hold its own state while Argon2 runs.
+    pub fn verify_master(&self, master: &str) -> Result<()> {
+        self.locked(|store| {
+            lockout::check(store.dir())?;
+            let file = store.read()?;
+            let slot = file
+                .slot(SlotKind::Password)
+                .ok_or_else(|| corrupt("The vault has no password slot."))?;
+            if open_password_slot(&file, slot, master)?.is_none() {
+                return Err(lockout::fail(store.dir()));
+            }
+            lockout::clear(store.dir())
+        })
+    }
+
     /// Opens `file` with the master password. The second value is the NFC
     /// form's key when only the raw bytes opened it (a vault made before
     /// normalization), for the caller to rewrap the password slot under.
@@ -604,22 +622,6 @@ impl Session {
         self.store
             .locked(Store::read)
             .is_ok_and(|file| file.slot(SlotKind::Recovery).is_some())
-    }
-
-    /// Asks for the master password again, before an action that takes a
-    /// copy away or cannot be undone. A wrong one counts toward the lockout.
-    pub fn verify_master(&self, master: &str) -> Result<()> {
-        self.store.locked(|store| {
-            lockout::check(store.dir())?;
-            let file = store.read()?;
-            let slot = file
-                .slot(SlotKind::Password)
-                .ok_or_else(|| corrupt("The vault has no password slot."))?;
-            if open_password_slot(&file, slot, master)?.is_none() {
-                return Err(lockout::fail(store.dir()));
-            }
-            lockout::clear(store.dir())
-        })
     }
 
     /// Writes a backup to `dest`: the vault file as it is, still encrypted,
@@ -995,9 +997,26 @@ mod tests {
         let (_dir, store) = store();
         store.create(ACCENT_NFC, false).unwrap();
 
-        let session = store.unlock(ACCENT_NFD).unwrap().0;
+        assert!(store.unlock(ACCENT_NFD).is_ok());
+        assert!(store.verify_master(ACCENT_NFD).is_ok());
+    }
 
-        assert!(session.verify_master(ACCENT_NFD).is_ok());
+    /// The re-ask needs no session: another `Store` on the same folder
+    /// checks the password, and a wrong one counts toward the lockout.
+    #[test]
+    fn the_master_password_is_verified_without_a_session() {
+        let (dir, store) = store();
+        store.create(MASTER, false).unwrap();
+        let other = Store::at(dir.path());
+
+        assert!(other.verify_master(MASTER).is_ok());
+        assert!(matches!(
+            other.verify_master(OTHER),
+            Err(Error::WrongPassword {
+                attempts_left: 9,
+                ..
+            })
+        ));
     }
 
     #[test]

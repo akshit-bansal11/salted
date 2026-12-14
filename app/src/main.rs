@@ -10,8 +10,9 @@
 //!
 //! Lock order: the state lock (`AppState`) may be held while a session
 //! operation takes the vault's file lock, never the other way round. Work
-//! that needs only the store (create, unlock, recover, restore) runs without
-//! the state lock, so a slow unlock in another window stalls nothing here.
+//! that needs only the store (create, unlock, recover, restore, the master
+//! password re-ask) runs without the state lock, so a slow unlock in another
+//! window stalls nothing here.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -224,9 +225,16 @@ async fn blocking<T: Send + 'static>(
 }
 
 /// Asks for the master password again before anything that adds a way in,
-/// takes a copy away, or cannot be undone.
+/// takes a copy away, or cannot be undone. Only while unlocked; the state
+/// lock is released before Argon2 runs, so a lock on sleep or screen lock
+/// (`lock_now`) never waits for it.
 fn verified(state: &AppState, master: &str) -> Result<(), Failure> {
-    Ok(state.lock().session()?.verify_master(master)?)
+    let store = {
+        let mut inner = state.lock();
+        inner.session()?;
+        inner.store()?.clone()
+    };
+    Ok(store.verify_master(master)?)
 }
 
 /// Runs `work` on the main thread, where native dialogs belong (macOS allows
