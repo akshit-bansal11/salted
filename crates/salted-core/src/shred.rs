@@ -439,10 +439,7 @@ mod imp {
         if filled == 0 {
             return Err(io::Error::last_os_error());
         }
-        Ok(matches!(
-            tag.ReparseTag,
-            IO_REPARSE_TAG_SYMLINK | IO_REPARSE_TAG_MOUNT_POINT
-        ))
+        Ok(matches!(tag.ReparseTag, IO_REPARSE_TAG_SYMLINK | IO_REPARSE_TAG_MOUNT_POINT))
     }
 
     /// Opens the folder `path` names its file in, as itself if it is a link,
