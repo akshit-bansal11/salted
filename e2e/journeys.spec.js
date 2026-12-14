@@ -105,7 +105,9 @@ test("check a downloaded update: verified, then refused for want of a release ke
   });
   await settings.getByRole("button", { name: "Check a downloaded update…" }).click();
   await expect(
-    settings.getByText("This build of Salted has no release key yet, so it cannot check downloads."),
+    settings.getByText(
+      "This build of Salted has no release key yet, so it cannot check downloads.",
+    ),
   ).toBeVisible();
 });
 

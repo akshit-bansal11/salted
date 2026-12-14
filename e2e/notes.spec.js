@@ -135,7 +135,7 @@ test("import, then keep the original", async ({ page }) => {
   });
   await openNotes(page);
   await page.getByRole("button", { name: "Import a text file" }).click();
-  const dialog = page.getByRole("dialog", { name: 'Imported “wifi.txt” (15 bytes)' });
+  const dialog = page.getByRole("dialog", { name: "Imported “wifi.txt” (15 bytes)" });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("The original is still on disk, unencrypted.");
   await expect(dialog).toContainText(SHRED_WORDING);
@@ -229,7 +229,7 @@ test("delete asks first, then removes the note", async ({ page }) => {
   await openVault(page, { notes: NOTES });
   await openNote(page, "Router");
   await page.getByRole("button", { name: "Delete note" }).click();
-  const dialog = page.getByRole("dialog", { name: 'Delete “Router”?' });
+  const dialog = page.getByRole("dialog", { name: "Delete “Router”?" });
   await expect(dialog).toContainText(
     "This removes it from the vault and its backup. It cannot be undone.",
   );

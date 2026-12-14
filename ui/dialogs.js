@@ -29,10 +29,7 @@ export function closeAllDialogs() {
  *   only; while `dirty` returns true, closing asks first, saying that `discard` is not saved
  * @returns {Modal}
  */
-export function modal(
-  title,
-  { dismissible = true, size, dirty, discard = "What you typed" } = {},
-) {
+export function modal(title, { dismissible = true, size, dirty, discard = "What you typed" } = {}) {
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const bare = size === "palette";
   const heading = h("h2", { id: uid("dialog-title"), class: bare ? "sr" : null }, title);

@@ -1,13 +1,5 @@
 import { expect, test } from "@playwright/test";
-import {
-  addKey,
-  MASTER,
-  openAddForm,
-  openVault,
-  rowAction,
-  skipTime,
-  UNDO_MS,
-} from "./harness.js";
+import { addKey, MASTER, openAddForm, openVault, rowAction, skipTime, UNDO_MS } from "./harness.js";
 
 const SECRET = "fake-token-value-0002";
 

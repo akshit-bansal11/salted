@@ -420,9 +420,7 @@ export function openSettings() {
       paragraph(
         "The keys / and ? work without Ctrl or Cmd, and only while no field has focus. Turn them off if they get in the way of speech input or a switch device.",
       ),
-      [
-        h("label", { class: "check" }, single, h("span", {}, "Single-key shortcuts (/ and ?)")),
-      ],
+      [h("label", { class: "check" }, single, h("span", {}, "Single-key shortcuts (/ and ?)"))],
     ),
     section(
       "Help",

@@ -45,7 +45,10 @@ test("the page runs under the shipped Content-Security-Policy without a violatio
   await (await rowAction(page, "DB_PASSWORD", "Edit")).click();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: /^Notes\b/ }).click();
-  await page.getByRole("list", { name: "Notes" }).getByRole("button", { name: /^Router/ }).click();
+  await page
+    .getByRole("list", { name: "Notes" })
+    .getByRole("button", { name: /^Router/ })
+    .click();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Router");
   await page.getByRole("button", { name: /^default\b/ }).click();
   await (await rowAction(page, "API_TOKEN", "Delete")).click();

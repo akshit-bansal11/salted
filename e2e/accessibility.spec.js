@@ -40,9 +40,7 @@ for (const scheme of /** @type {const} */ (["light", "dark"])) {
       await expectNoViolations(page);
     });
 
-    test("vault sheet with a revealed value has no accessibility violations", async ({
-      page,
-    }) => {
+    test("vault sheet with a revealed value has no accessibility violations", async ({ page }) => {
       await openVault(page);
       await page.getByRole("button", { name: "Show value of API_TOKEN" }).click();
       await expect(page.getByText("alpha-secret-1")).toBeVisible();

@@ -6,9 +6,8 @@ import { expect } from "@playwright/test";
 
 const FAKE = fileURLToPath(new URL("./fake-tauri.js", import.meta.url));
 /** The policy the app ships with, read from the Tauri config so the two cannot drift apart. */
-const CSP = JSON.parse(
-  readFileSync(new URL("../app/tauri.conf.json", import.meta.url), "utf8"),
-).app.security.csp;
+const CSP = JSON.parse(readFileSync(new URL("../app/tauri.conf.json", import.meta.url), "utf8")).app
+  .security.csp;
 
 export const MASTER = "correct horse battery staple";
 /** The key the fake hands out; keep in step with fake-tauri.js. */
