@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { LATEST_RELEASE, RELEASED, RELEASE_NOTE } from "@/lib/nav";
+import { LATEST_RELEASE, RELEASE_NOTE, RELEASED } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
 /** The Download button, or a plain note until the first release exists (RELEASED in nav.ts). */
