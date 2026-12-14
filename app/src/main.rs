@@ -237,7 +237,10 @@ fn bounded(master: &str) -> Result<(), Failure> {
     if master.len() > MAX_MASTER_BYTES {
         return Err(Failure::new(
             "too-large",
-            format!("A master password is at most {} KiB.", MAX_MASTER_BYTES / 1024),
+            format!(
+                "A master password is at most {} KiB.",
+                MAX_MASTER_BYTES / 1024
+            ),
         ));
     }
     Ok(())
