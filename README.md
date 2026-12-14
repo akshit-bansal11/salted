@@ -113,7 +113,7 @@ CI runs the same gate, plus Windows and macOS tests, `cargo deny`, fuzzing, benc
 
 ## Support
 
-Email **support@makeitsalted.app**, or open an issue from a template. Security holes go to a [private advisory](https://github.com/akshit-bansal11/salted/security/advisories/new). Never send your master password, recovery key or vault file to anyone. More in [.github/SUPPORT.md](.github/SUPPORT.md).
+Email **support@makeitsalted.com**, or open an issue from a template. Security holes go to a [private advisory](https://github.com/akshit-bansal11/salted/security/advisories/new). Never send your master password, recovery key or vault file to anyone. More in [.github/SUPPORT.md](.github/SUPPORT.md).
 
 ## License
 
