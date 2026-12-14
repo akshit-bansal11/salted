@@ -154,10 +154,14 @@ mod imp {
             unsafe { EmptyClipboard() };
             return Err(err);
         }
-        // Read before closing, so no other program's copy can come between.
+        drop(opened);
+        // Read after closing: Windows moves the sequence on when the
+        // clipboard closes after a change, so a value read while it is open is
+        // already stale and the clear would never match. Another program's
+        // copy in the instant between the close and this read would be taken
+        // as ours; that window is accepted.
         // SAFETY: no inputs; reads a counter.
         let sequence = unsafe { GetClipboardSequenceNumber() };
-        drop(opened);
         Ok(sequence)
     }
 
