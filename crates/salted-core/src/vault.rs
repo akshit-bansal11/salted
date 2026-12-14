@@ -1778,6 +1778,28 @@ mod tests {
         assert!(!other.recovery_unconfirmed());
     }
 
+    /// A write of a newly issued recovery key that fails (here: a folder
+    /// where the vault goes, so the rename fails) puts the flag back as it
+    /// was: the previous key's token, or no flag at all.
+    #[test]
+    fn a_failed_write_of_an_issued_key_puts_the_previous_flag_back() {
+        let (_dir, store) = store();
+        fs::create_dir(store.vault_path()).unwrap();
+        let (kek, salt) = password_key(MASTER, KdfParams::DEFAULT).unwrap();
+        let (file, _, issued) =
+            seal_new(KdfParams::DEFAULT, &kek, salt, &Body::default(), true).unwrap();
+        let issued = issued.unwrap();
+        let write = |store: &Store| write_slots(store, &file, History::Keep, &kek, Some(&issued));
+
+        store.mark_recovery_unconfirmed("older").unwrap();
+        assert!(store.locked(write).is_err());
+        assert_eq!(store.unconfirmed_token().as_deref(), Some("older"));
+
+        store.drop_recovery_flag().unwrap();
+        assert!(store.locked(write).is_err());
+        assert!(!store.recovery_unconfirmed());
+    }
+
     /// The token is the recovery slot's salt, in hex.
     #[test]
     fn the_token_names_the_recovery_slot_on_disk() {
