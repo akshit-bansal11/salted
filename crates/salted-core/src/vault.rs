@@ -379,10 +379,6 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn store(&self) -> &Store {
-        &self.store
-    }
-
     /// Every entry, in the order it was added.
     pub fn entries(&self) -> &[Entry] {
         &self.body.entries
