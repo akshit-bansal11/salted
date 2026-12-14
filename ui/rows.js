@@ -476,6 +476,12 @@ function onTableKey(event) {
 
   if (event.key === "Escape") {
     event.preventDefault();
+    // On a menu's own button Escape closes the open menu and stays put.
+    const open = tr?.querySelector("[popover]:popover-open");
+    if (open instanceof HTMLElement) {
+      open.hidePopover();
+      return;
+    }
     hideRevealed();
     view.search.focus();
     return;
