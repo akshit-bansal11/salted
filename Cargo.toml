@@ -21,8 +21,9 @@ salted-core = { path = "crates/salted-core", version = "1.0.0" }
 # Vault cipher (format v2): AES-256-GCM, each seal under its own HKDF-SHA-512 key.
 aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc", "zeroize"] }
 hkdf = "0.13.0"
-# Read-only legacy: opens format v1 vaults and backups; never seals.
-chacha20poly1305 = "0.11.0"
+# Read-only legacy: opens format v1 vaults and backups; never seals. zeroize:
+# the cipher and its ChaCha20 state are wiped when dropped.
+chacha20poly1305 = { version = "0.11.0", features = ["zeroize"] }
 # Password and recovery-key KDF.
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize"] }
 # Release signatures: Ed25519 and ML-DSA-87, both required. sha2 also gives
