@@ -210,7 +210,11 @@ pub fn open(
     let plain = match version {
         Version::V1 => {
             let nonce: [u8; V1_NONCE_LEN] = params.try_into().ok()?;
-            XChaCha20Poly1305::new(&(*key).into()).decrypt(&XNonce::from(nonce), payload)
+            // Keyed from the slice, like `gcm`: `(*key).into()` would copy
+            // the key into a stack array that is never wiped.
+            XChaCha20Poly1305::new_from_slice(&key[..])
+                .expect("a 32-byte key is XChaCha20-Poly1305's key length")
+                .decrypt(&XNonce::from(nonce), payload)
         }
         Version::V2 => {
             let (salt, nonce) = params.split_at_checked(HKDF_SALT_LEN)?;
