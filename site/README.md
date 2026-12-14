@@ -4,7 +4,7 @@ One route: the landing page at `/`. The stack (Next.js static export, Tailwind, 
 
 **Canonical host: [makeitsalted.com](https://makeitsalted.com).** Deployed to Vercel from the repository root (not from `site/`), using the root `vercel.json`: it installs and builds in `site/`, serves `site/out`, and sets the security headers.
 
-It is **not** part of the app's quality gate: `npm run check` at the root checks only the app. The site's own gate and build run in `.github/workflows/site.yml` on every push and pull request that touches `site/`.
+It is **not** part of the app's quality gate: `bash scripts/check.sh` at the repository root checks only the app. The site's own gate and build run in `.github/workflows/site.yml` on every push and pull request that touches `site/`.
 
 ## Running it
 
@@ -22,11 +22,11 @@ npm run check:ci   # the same, non-mutating: fails on unformatted code
 npm run build      # the static export, into out/
 ```
 
-| Tool | Owns | Command |
-| --- | --- | --- |
-| **Biome** | Formatting, import order, general JS/TS lint | `biome check --write .` |
-| **ESLint** | React hooks, JSX, accessibility, Next.js rules | `eslint .` |
-| **tsc** | Type checking | `tsc --noEmit` |
+| Tool       | Owns                                           | Command                 |
+| ---------- | ---------------------------------------------- | ----------------------- |
+| **Biome**  | Formatting, import order, general JS/TS lint   | `biome check --write .` |
+| **ESLint** | React hooks, JSX, accessibility, Next.js rules | `eslint .`              |
+| **tsc**    | Type checking                                  | `tsc --noEmit`          |
 
 `noExplicitAny` is an error, and `noConsole` is an error that allows `warn` and `error` only.
 

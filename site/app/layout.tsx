@@ -9,9 +9,9 @@ import "./globals.css";
   through next/font/google; that is the one part of its stack not copied here.
 */
 
-const TITLE = "Salted: make it salted. An encrypted vault that never goes online";
+const TITLE = "Salted: an encrypted vault that never goes online";
 const DESCRIPTION =
-  "Salted keeps your passwords, environment keys and backup codes in one encrypted file on your own computer, on Windows, macOS or Linux. AES-256-GCM under Argon2id-wrapped keys. No account, no sync, no network. Open source, MIT.";
+  "Passwords, environment keys and backup codes in one encrypted file on your own computer. AES-256-GCM, Argon2id. No account, no sync, no network. Open source.";
 
 export const metadata: Metadata = {
   // Every relative URL in metadata (Open Graph, canonical) resolves against this.
@@ -49,16 +49,6 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      {/* Without JavaScript, motion never animates the blocks in: show them as they are. */}
-      <head>
-        <noscript>
-          <style>
-            {
-              ".blur-fade{opacity:1!important;filter:none!important;transform:none!important}"
-            }
-          </style>
-        </noscript>
-      </head>
       <body className="font-sans">
         <ThemeProvider
           attribute="class"
