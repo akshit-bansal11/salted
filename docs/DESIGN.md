@@ -166,7 +166,8 @@ Version 2 is written; versions 1 and 2 are read.
     type-it-back dialog, led by a notice that the old key no longer works and
     that backups exported before still open with it. Before that, the v2 file
     is read back from disk and opened with the new password key; only then is
-    `.bak` overwritten, so no file in the data folder opens with the retired
+    `.bak` overwritten (flagged before the write, so a crash in between leaves
+    it to be overwritten at the next write), so no file in the data folder opens with the retired
     key. If the read-back fails, the v1 file is put back and unlock fails.
 - **Recover** with a v1 recovery key opens v1 and writes v2.
 - **Restore** accepts v1 and v2 backups and always writes v2 at today's cost.

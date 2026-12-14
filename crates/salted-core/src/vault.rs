@@ -179,10 +179,13 @@ impl Store {
             let (kek, salt) = password_key(master, KdfParams::DEFAULT)?;
             let (fresh, dek, recovery_key) =
                 seal_new(KdfParams::DEFAULT, &kek, salt, &session.body, recovery)?;
-            write_slots(store, &fresh, History::Keep, &kek, recovery_key.as_ref())?;
-            if recovery && store.forget_backup().is_err() {
-                store.forget_backup_later();
-            }
+            // No `.bak` may keep opening with the retired recovery key.
+            let history = if recovery {
+                History::Forget
+            } else {
+                History::Keep
+            };
+            write_slots(store, &fresh, history, &kek, recovery_key.as_ref())?;
             session.kek = kek;
             session.dek = dek;
             Ok((session, recovery_key))
