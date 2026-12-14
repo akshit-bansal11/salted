@@ -353,7 +353,12 @@ impl Store {
     /// write it guards.
     fn flag_forget_backup(&self) -> Result<()> {
         let flag = self.dir.join(FORGET_BACKUP);
-        create_private(&flag)?.sync_all()?;
+        let synced = create_private(&flag)?.sync_all();
+        if let Err(err) = synced {
+            // Not known to be on disk: the write it guards must not go ahead.
+            let _ = fs::remove_file(&flag);
+            return Err(err.into());
+        }
         let _ = sync_dir(&flag);
         Ok(())
     }
