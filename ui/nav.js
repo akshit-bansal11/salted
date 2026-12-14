@@ -1,11 +1,3 @@
-export function setNav(open) {
-  if (!view || view.root.classList.contains("nav-open") === open) return;
-  view.root.classList.toggle("nav-open", open);
-  view.menuButton.setAttribute("aria-expanded", String(open));
-  // While the project sheet is open, nothing behind it can be reached by keyboard or reader.
-  for (const behind of view.root.querySelectorAll(".topbar > :not(.menu-btn), main")) {
-    /** @type {HTMLElement} */ (behind).inert = open;
-  }
 // The project sidebar, the header, switching between projects and the Notes view, and the
 // narrow-window project sheet.
 
@@ -122,6 +114,10 @@ export function setNav(open) {
   if (!view || view.root.classList.contains("nav-open") === open) return;
   view.root.classList.toggle("nav-open", open);
   view.menuButton.setAttribute("aria-expanded", String(open));
+  // While the project sheet is open, nothing behind it can be reached by keyboard or reader.
+  for (const behind of view.root.querySelectorAll(".topbar > :not(.menu-btn), main")) {
+    /** @type {HTMLElement} */ (behind).inert = open;
+  }
   if (open) view.nav.querySelector("button")?.focus();
   else view.menuButton.focus();
 }
