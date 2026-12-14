@@ -1,5 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { addKey, openAddForm, openVault, rowAction, skipTime, UNDO_MS } from "./harness.js";
+import {
+  addKey,
+  MASTER,
+  openAddForm,
+  openVault,
+  rowAction,
+  skipTime,
+  UNDO_MS,
+} from "./harness.js";
 
 const SECRET = "fake-token-value-0002";
 
@@ -260,4 +268,27 @@ test("deleting a project removes it and its keys", async ({ page }) => {
   const projects = page.getByRole("navigation", { name: "Projects" });
   await expect(projects.getByRole("button", { name: /^Temp/ })).toHaveCount(0);
   expect(await page.evaluate(() => window.__fake.rows.size)).toBe(0);
+});
+
+test("a lock from the Rust side during the undo window drops the delete and says so after unlock", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await openVault(page);
+  await deleteKey(page, "API_TOKEN");
+  await page.evaluate(() => {
+    window.__fake.unlocked = false;
+    window.__fake.emit("vault-locked", "stale");
+  });
+  await expect(page.getByRole("heading", { level: 1, name: "Unlock your vault" })).toBeVisible();
+  await skipTime(page, UNDO_MS + 1000);
+  await page.getByLabel("Master password").fill(MASTER);
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await expect(page.getByRole("row", { name: /API_TOKEN/ })).toBeVisible();
+  await expect(
+    page.getByText(
+      "Salted locked before “API_TOKEN” was deleted, so it is still there. Delete it again if you want it gone.",
+    ),
+  ).toBeVisible();
+  expect(await page.evaluate(() => window.__fake.calls.includes("delete_key"))).toBe(false);
 });

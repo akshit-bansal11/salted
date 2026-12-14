@@ -94,3 +94,33 @@ export async function deferDelete({ kind, id, project = "", name, commit, restor
 }
 
 byId("undo-btn").addEventListener("click", undoPending);
+
+/** Names only, never a value: deletes the vault locked before it could receive. */
+const dropped = /** @type {string[]} */ ([]);
+
+/**
+ * The vault locked from the Rust side, so the delete cannot be sent and is not kept for
+ * later. Only its name is remembered, to say so after the next unlock.
+ */
+export function dropPending() {
+  const p = pending;
+  if (!p || p.done) return;
+  clearTimeout(p.timer);
+  pending = null;
+  state.hidden = null;
+  hideLine();
+  dropped.push(p.name.replace(/^“|”$/g, ""));
+}
+
+/** Says which deletes were lost to a lock, once, then forgets them. */
+export function sayDropped() {
+  if (dropped.length === 0) return;
+  const names = dropped.splice(0).map((name) => `“${name}”`);
+  const [first = "", ...rest] = names;
+  const list = rest.length === 0 ? first : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  const still = rest.length === 0 ? "it is" : "they are";
+  const again = rest.length === 0 ? "it" : "them";
+  say(
+    `Salted locked before ${list} ${rest.length === 0 ? "was" : "were"} deleted, so ${still} still there. Delete ${again} again if you want ${again} gone.`,
+  );
+}

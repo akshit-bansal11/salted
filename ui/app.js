@@ -19,7 +19,7 @@ import {
   wipeSecrets,
 } from "./state.js";
 import { replaceUnconfirmedRecoveryKey } from "./tools.js";
-import { commitPending } from "./undo.js";
+import { commitPending, dropPending, sayDropped } from "./undo.js";
 import { renderVault } from "./vault.js";
 
 /** @type {Record<string, string>} */
@@ -88,6 +88,7 @@ hooks.enter = async (opened) => {
   }
   renderVault();
   setHint(`Press ${shortcut("Mod", "K")} for commands, F1 for shortcuts`);
+  sayDropped();
   if (opened.keptBackup) {
     say(`An older backup was kept as ${opened.keptBackup} in Salted's folder.`);
   }
@@ -112,9 +113,9 @@ hooks.enter = async (opened) => {
 
 /** @param {string} reason idle, stale, missing or manual */
 async function lockedBecause(reason) {
-  // A delete still waiting goes first. After a lock from the Rust side this finds nothing to
-  // do or fails quietly: the key stays in the vault, and the unlock shows it again.
-  await commitPending();
+  // A manual lock sent its delete already. After a lock from the Rust side the delete cannot
+  // be sent: it is dropped, and the next unlock says so.
+  dropPending();
   closeAllDialogs();
   wipeSecrets();
   state.lockNotice = LOCK_NOTICES[reason] ?? "The vault is locked.";
