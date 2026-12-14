@@ -6,19 +6,34 @@ updates:
     schedule: { interval: weekly }
     groups: { cargo: { patterns: ["*"] } }
     open-pull-requests-limit: 3
+    commit-message: { prefix: "build(deps)" }
+  # The fuzz crate is its own workspace with its own committed lock.
+  - package-ecosystem: cargo
+    directory: /fuzz
+    schedule: { interval: weekly }
+    groups: { fuzz: { patterns: ["*"] } }
+    open-pull-requests-limit: 3
+    commit-message: { prefix: "build(deps)" }
   - package-ecosystem: npm
     directory: /site
     schedule: { interval: weekly }
     groups: { site: { patterns: ["*"] } }
     open-pull-requests-limit: 3
+    commit-message: { prefix: "build(deps)" }
+    # eslint-config-next 16.5.1 peers on typescript >=4.8.4 <6.1.0, and typescript-eslint does not support TS 7.
+    ignore:
+      - dependency-name: typescript
+        versions: [">=6.1.0"]
   - package-ecosystem: npm
     directory: /e2e
     schedule: { interval: weekly }
     groups: { e2e: { patterns: ["*"] } }
     open-pull-requests-limit: 3
+    commit-message: { prefix: "build(deps)" }
   # Moves the pinned SHAs and their `# vX.Y.Z` comments together.
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
     groups: { actions: { patterns: ["*"] } }
     open-pull-requests-limit: 3
+    commit-message: { prefix: "ci(deps)" }

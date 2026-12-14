@@ -15,6 +15,9 @@ on:
       - .github/workflows/fixtures.yml
 permissions:
   contents: read
+concurrency:
+  group: fixtures-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   v1:
     runs-on: ubuntu-latest

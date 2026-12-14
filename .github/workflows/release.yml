@@ -2,7 +2,7 @@
 # opens it as a DRAFT. Nothing is published until the maintainer publishes the
 # draft by hand.
 #
-# Tags are `salted-vX.Y.Z`; the rebuilt app starts again at 1.0.0.
+# Tags are `salted-vX.Y.Z`.
 #
 # The signing key is kept away from the build. The build jobs run every crate and tool they download with no key
 # anywhere on the machine. Only the sign job reads SALTED_SIGNING_KEY, in one step: it builds its own salted-sign
@@ -16,7 +16,7 @@ name: release
 on:
   push:
     tags: ["salted-v*"]
-  workflow_dispatch: # a dry run: builds, sums and signs, no release
+  workflow_dispatch: # builds and sums; stops at the sign job, because the `release` environment admits only salted-v* tags
 
 permissions:
   contents: read
@@ -240,6 +240,15 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: release/*
+      # Fails the run if any file's attestation does not verify against this repository.
+      - name: Verify the attestations
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for f in release/*; do
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY"
+          done
       # The winget manifest with this release's exe hash filled in, for packaging/winget/submit.sh.
       - name: Fill the winget manifest
         env:
@@ -288,8 +297,3 @@ jobs:
         run: |
           gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
             --title "Salted $VERSION" --notes-file notes.md
-      - if: github.ref_type != 'tag'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-dry-run
-          path: release/*

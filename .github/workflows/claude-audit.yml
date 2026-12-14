@@ -37,7 +37,6 @@ concurrency:
 
 permissions:
   contents: read
-  issues: write
 
 env:
   MAX_FILES: '12'
@@ -50,6 +49,9 @@ jobs:
     # Off until the repository has a CLAUDE_CODE_OAUTH_TOKEN secret and the variable CLAUDE_ENABLED=true.
     if: vars.CLAUDE_ENABLED == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
     timeout-minutes: 45
     steps:
       - name: Check out main
