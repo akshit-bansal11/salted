@@ -133,7 +133,12 @@ fn shred_file(
     file.set_len(0).map_err(step("empty the original file"))?;
     file.sync_all()
         .map_err(step("write the emptied file to disk"))?;
-    imp::remove(path, &folder, &file)
+    let removed = imp::remove(path, &folder, &file);
+    // The file closes (on Windows: is deleted) while its folder is still
+    // held, so the folder cannot move before the delete lands.
+    drop(file);
+    drop(folder);
+    removed
 }
 
 /// The folder `path` names its file in: `.` for a bare file name.
@@ -364,10 +369,10 @@ mod imp {
         Storage::FileSystem::{
             BY_HANDLE_FILE_INFORMATION, DELETE, FILE_ATTRIBUTE_DIRECTORY,
             FILE_ATTRIBUTE_REPARSE_POINT, FILE_ATTRIBUTE_TAG_INFO, FILE_DISPOSITION_INFO,
-            FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_RENAME_INFO,
-            FILE_SHARE_READ, FILE_SHARE_WRITE, FileAttributeTagInfo, FileDispositionInfo,
-            FileRenameInfo, GetFileInformationByHandle, GetFileInformationByHandleEx,
-            SetFileInformationByHandle,
+            FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES,
+            FILE_RENAME_INFO, FILE_SHARE_READ, FILE_SHARE_WRITE, FileAttributeTagInfo,
+            FileDispositionInfo, FileRenameInfo, GetFileInformationByHandle,
+            GetFileInformationByHandleEx, SetFileInformationByHandle,
         },
         System::SystemServices::{IO_REPARSE_TAG_MOUNT_POINT, IO_REPARSE_TAG_SYMLINK},
     };
@@ -453,7 +458,7 @@ mod imp {
     pub fn open_folder(path: &Path, file: &File) -> Result<File> {
         let checking = step("open the original file's folder");
         let dir = OpenOptions::new()
-            .access_mode(GENERIC_READ)
+            .access_mode(FILE_READ_ATTRIBUTES)
             .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
             .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
             .open(folder_of(path))
@@ -484,25 +489,24 @@ mod imp {
 
     /// Renames, then marks for deletion, through the open handle: whatever
     /// the path names by now, only the file checked is touched. It goes
-    /// when the handle closes, and no other handle shares it. `_folder`
-    /// (from `open_folder`) keeps the folder in place until then.
-    pub fn remove(path: &Path, _folder: &File, file: &File) -> Result<()> {
+    /// when the handle closes, and no other handle shares it. The new name
+    /// is a bare name relative to `folder` (from `open_folder`), the folder
+    /// checked before the overwrite, whatever its path names by now; the
+    /// caller keeps `folder` open until `file` has closed.
+    pub fn remove(_path: &Path, folder: &File, file: &File) -> Result<()> {
         let handle = file.as_raw_handle();
-        // kernel32 resolves a bare name against the current directory, not the
-        // file's folder (it fails with ERROR_NOT_SAME_DEVICE when that is on
-        // another drive), so name the target in full, beside the original.
-        // The rename still moves only the file this handle holds.
-        let target = folder_of(path).join(random_name());
-        let name: Vec<u16> = OsStr::new(&target).encode_wide().collect();
+        let name: Vec<u16> = OsStr::new(&random_name()).encode_wide().collect();
         let header = mem::offset_of!(FILE_RENAME_INFO, FileName);
         let size = header + 2 * name.len() + 2;
-        // Zeroed: ReplaceIfExists false, no RootDirectory, a NUL after the
-        // name. u64s align it for the handle field.
+        // Zeroed: ReplaceIfExists false, a NUL after the name. u64s align
+        // it for the handle field.
         let mut buffer = vec![0u64; size.div_ceil(8)];
         let rename = buffer.as_mut_ptr().cast::<FILE_RENAME_INFO>();
         // SAFETY: the buffer is aligned, zeroed and holds the header, the
-        // name and its NUL; a bare name renames within the same folder.
+        // name and its NUL; `folder` is an open folder handle, alive for the
+        // call, that the bare name is resolved against.
         let renamed = unsafe {
+            (*rename).RootDirectory = folder.as_raw_handle();
             (*rename).FileNameLength = (2 * name.len()) as u32;
             let at = buffer.as_mut_ptr().cast::<u8>().add(header).cast::<u16>();
             std::ptr::copy_nonoverlapping(name.as_ptr(), at, name.len());
