@@ -2,7 +2,7 @@
 // dialog are all built from it, so what a dialog advertises is what is bound (UI-22).
 // Entries without run are rows of the key table; vault.js handles those keys.
 
-import { hooks, state } from "./state.js";
+import { hooks, singleKeyShortcuts, state } from "./state.js";
 import { openPalette, openSettings, openShortcuts } from "./tools.js";
 
 /** @typedef {import("./tools.js").Command} Command */
@@ -18,7 +18,10 @@ const mod = (/** @type {KeyboardEvent} */ e) => e.ctrlKey || e.metaKey;
 const chord = (e, key, shift = false) =>
   mod(e) && !e.altKey && e.shiftKey === shift && e.key.toLowerCase() === key;
 
-/** True while typing could be happening: single-character keys must not fire then (SC 2.1.4). */
+/**
+ * True while typing could be happening: single-character keys must not fire then. They can
+ * also be switched off in Settings (SC 2.1.4).
+ */
 const inField = (/** @type {KeyboardEvent} */ e) => {
   const t = e.target;
   return (
@@ -64,7 +67,8 @@ export const commands = [
     keys: ["/"],
     group: "Vault",
     palette: false,
-    match: (e) => e.key === "/" && bare(e) && !inField(e),
+    single: true,
+    match: (e) => singleKeyShortcuts() && e.key === "/" && bare(e) && !inField(e),
     run: () => hooks.focusSearch(),
   },
   {
@@ -159,7 +163,8 @@ export const commands = [
     keys: ["?"],
     group: "Vault",
     palette: false,
-    match: (e) => e.key === "?" && !mod(e) && !e.altKey && !inField(e),
+    single: true,
+    match: (e) => singleKeyShortcuts() && e.key === "?" && bare(e) && !inField(e),
     run: () => openShortcuts(commands),
   },
   {

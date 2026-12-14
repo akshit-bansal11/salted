@@ -29,22 +29,60 @@
  * @typedef {{ upper: boolean, lower: boolean, digits: boolean, symbols: boolean }} Charsets
  */
 
+/** @type {Record<string, string>} what each command does, for an error that says nothing else */
+const DOING = {
+  status: "checking the vault",
+  check_password: "checking the password",
+  create: "creating the vault",
+  unlock: "unlocking",
+  recover: "recovering the vault",
+  choose_file: "choosing the file",
+  restore: "restoring the backup",
+  export_backup: "exporting the backup",
+  verify_download: "checking the download",
+  lock: "locking",
+  reveal: "showing the value",
+  copy: "copying",
+  copy_text: "copying",
+  generate: "making the password",
+  save: "saving",
+  delete_key: "deleting the key",
+  delete_project: "deleting the project",
+  truncate: "deleting all keys",
+  change_master: "changing the master password",
+  set_recovery: "changing the recovery key",
+  confirm_recovery: "confirming the recovery key",
+  read_note: "opening the note",
+  create_note: "creating the note",
+  update_note: "saving the note",
+  delete_note: "deleting the note",
+  search_notes: "searching the notes",
+  import_text_file: "importing the file",
+  shred_imported: "deleting the original file",
+  export_note_plain: "exporting the note",
+};
+
 /**
  * @template T
  * @param {string} cmd
  * @param {Record<string, unknown>} [args]
  * @returns {Promise<T>}
  */
-function call(cmd, args) {
-  return window.__TAURI__.core.invoke(cmd, args);
+async function call(cmd, args) {
+  try {
+    return await window.__TAURI__.core.invoke(cmd, args);
+  } catch (err) {
+    throw failureOf(err, cmd);
+  }
 }
 
 /**
  * Normalises whatever a rejected invoke throws (a Failure object, an Error, a string).
  * @param {unknown} err
+ * @param {string} [cmd] the command that failed, named when the error has no message of its own
  * @returns {Failure}
  */
-export function failureOf(err) {
+export function failureOf(err, cmd) {
   if (typeof err === "object" && err !== null) {
     const { code, message, waitMs } = /** @type {Record<string, unknown>} */ (err);
     if (typeof message === "string") {
@@ -55,7 +93,10 @@ export function failureOf(err) {
       };
     }
   }
-  return { code: "", message: typeof err === "string" ? err : "Something failed.", waitMs: 0 };
+  if (typeof err === "string") return { code: "", message: err, waitMs: 0 };
+  const doing = cmd ? (DOING[cmd] ?? cmd.replaceAll("_", " ")) : "";
+  const message = doing ? `Salted could not finish ${doing}. Try again.` : "Something failed.";
+  return { code: "", message, waitMs: 0 };
 }
 
 /**

@@ -8,17 +8,24 @@ import {
   copyText,
   hooks,
   keyLabel,
+  MASTER_FIELD,
+  PASSWORD_HINT,
   projectNames,
   SUPPORT_EMAIL,
   say,
   sayError,
+  setSingleKeyShortcuts,
+  singleKeyShortcuts,
   state,
   WEBSITE,
 } from "./state.js";
+import { commitPending } from "./undo.js";
 
 /**
  * @typedef {{ id: string, label: string, keys: string[], group: string, palette: boolean,
- *   match?: (event: KeyboardEvent) => boolean, run?: (event?: KeyboardEvent) => void }} Command
+ *   single?: boolean, match?: (event: KeyboardEvent) => boolean,
+ *   run?: (event?: KeyboardEvent) => void }} Command
+ * `single`: one character with no modifier; Settings can switch these off.
  */
 
 /**
@@ -74,6 +81,9 @@ export function openGenerator(onUse) {
   );
   const output = h("output", { class: "gen-value", "aria-live": "off" });
   const strength = h("p", { class: "gen-strength" });
+  // Said for a screen reader whenever a new password appears; never the password itself.
+  const announce = h("p", { class: "sr", role: "status" });
+  const copied = h("p", { class: "field-hint", role: "status" });
   const error = alertLine();
 
   const setDefs = /** @type {const} */ ([
@@ -107,7 +117,13 @@ export function openGenerator(onUse) {
       if (mine !== sequence || !m.dialog.isConnected) return;
       current.value = generated.value;
       output.textContent = generated.value;
-      strength.textContent = `${strengthOf(generated.bits)} · ${generated.bits} bits`;
+      const rating = `${strengthOf(generated.bits)} · ${generated.bits} bits`;
+      strength.textContent = rating;
+      announce.textContent = "";
+      requestAnimationFrame(() => {
+        announce.textContent = `New password generated, ${rating}`;
+      });
+      copied.textContent = "";
       error.textContent = "";
     } catch (err) {
       error.textContent = api.messageOf(err);
@@ -134,7 +150,7 @@ export function openGenerator(onUse) {
   regenerate.addEventListener("click", () => void refresh());
   const copy = button({ icon: "copy", label: "Copy", kind: onUse ? "" : "primary" });
   copy.addEventListener("click", () => {
-    if (current.value) void copyText(current.value, "the password");
+    if (current.value) void copyText(current.value, "the password", copied);
   });
   const actions = h("div", { class: "dialog-actions" }, copy);
   if (onUse) {
@@ -162,8 +178,10 @@ export function openGenerator(onUse) {
       range,
     ),
     strength,
+    announce,
     charset,
     error,
+    copied,
     actions,
   );
   m.closed.then(() => {
@@ -205,13 +223,6 @@ function actionButton(label, onClick, kind) {
   return el;
 }
 
-/** @type {import("./dom.js").FieldSpec} */
-const MASTER_FIELD = {
-  label: "Master password",
-  type: "password",
-  autocomplete: "current-password",
-};
-
 async function changeMasterFlow() {
   const out = { key: /** @type {import("./api.js").Issued | null} */ (null) };
   const ok = await askDialog({
@@ -224,7 +235,7 @@ async function changeMasterFlow() {
         type: "password",
         autocomplete: "new-password",
         policy: true,
-        hint: "At least 15 characters. Salted rejects passwords found in known leaks.",
+        hint: PASSWORD_HINT,
       },
       { label: "Confirm new master password", type: "password", autocomplete: "new-password" },
     ],
@@ -302,6 +313,8 @@ async function exportFlow() {
     busyLabel: "Exporting…",
     work: async ([master = ""]) => {
       if (!master) throw new Error("Enter your master password.");
+      // A delete still waiting would otherwise be in the copy.
+      await commitPending();
       out.path = await api.exportBackup(master);
     },
   });
@@ -322,6 +335,7 @@ async function truncateFlow() {
     danger: true,
     work: async ([master = ""]) => {
       if (!master) throw new Error("Enter your master password.");
+      await commitPending();
       out.snapshot = await api.truncate(master);
     },
   });
@@ -377,6 +391,12 @@ export function openSettings() {
 
   const verifyResult = h("p", { class: "verify-result", role: "status" });
 
+  const single = h("input", { type: "checkbox", checked: singleKeyShortcuts() });
+  single.addEventListener("change", () => {
+    setSingleKeyShortcuts(single.checked);
+    say(`Single-key shortcuts are ${single.checked ? "on" : "off"}.`);
+  });
+
   m.body.append(
     section("Master password", paragraph("Change the password that opens the vault."), [
       actionButton("Change master password…", changeMasterFlow),
@@ -394,6 +414,15 @@ export function openSettings() {
       ),
       [actionButton("Check a downloaded update…", () => verifyFlow(verifyResult))],
       verifyResult,
+    ),
+    section(
+      "Keyboard",
+      paragraph(
+        "The keys / and ? work without Ctrl or Cmd, and only while no field has focus. Turn them off if they get in the way of speech input or a switch device.",
+      ),
+      [
+        h("label", { class: "check" }, single, h("span", {}, "Single-key shortcuts (/ and ?)")),
+      ],
     ),
     section(
       "Help",
@@ -429,7 +458,7 @@ export function openShortcuts(commands) {
   /** @type {Map<string, Command[]>} */
   const groups = new Map();
   for (const command of commands) {
-    if (command.keys.length === 0) continue;
+    if (command.keys.length === 0 || (command.single && !singleKeyShortcuts())) continue;
     const list = groups.get(command.group) ?? [];
     list.push(command);
     groups.set(command.group, list);
@@ -506,6 +535,8 @@ export async function openPalette(commands) {
     class: "palette-list",
     "aria-label": "Commands",
   });
+  // Outside the listbox, which may hold only options.
+  const none = h("p", { class: "palette-empty", role: "status" });
   /** @type {typeof items} */
   let shown = [];
   let active = 0;
@@ -514,10 +545,10 @@ export async function openPalette(commands) {
     const query = input.value.trim().toLowerCase();
     shown = items.filter((item) => item.label.toLowerCase().includes(query));
     active = Math.max(0, Math.min(active, shown.length - 1));
+    none.textContent = shown.length === 0 ? "No command matches." : "";
+    input.setAttribute("aria-expanded", String(shown.length > 0));
     if (shown.length === 0) {
-      list.replaceChildren(
-        h("li", { class: "palette-empty", role: "presentation" }, "No command matches."),
-      );
+      list.replaceChildren();
       input.removeAttribute("aria-activedescendant");
       return;
     }
@@ -568,7 +599,7 @@ export async function openPalette(commands) {
     }
   });
 
-  m.body.append(input, list);
+  m.body.append(input, list, none);
   paint();
   input.focus();
   await m.closed;
