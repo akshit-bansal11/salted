@@ -1015,6 +1015,9 @@ fn main() {
         //   shred_imported                        unlocked session; only the
         //                                         file this side remembered
         //   forget_imported                       none: only forgets a path
+        //   confirm_recovery                      none: no unlocked session; clears
+        //                                         the unconfirmed-key flag only when
+        //                                         the token names that key
         //   export_backup, change_master,         unlocked session and the
         //   set_recovery, truncate                master password asked again
         .invoke_handler(tauri::generate_handler![
