@@ -57,6 +57,7 @@ e2e/review.spec.js
 e2e/screens.spec.js
 e2e/shortcuts.spec.js
 e2e/unlock.spec.js
+fuzz/Cargo.lock
 fuzz/Cargo.toml
 fuzz/fuzz_targets/
 packaging/winget/
