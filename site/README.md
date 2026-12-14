@@ -22,11 +22,11 @@ npm run check:ci   # the same, non-mutating: fails on unformatted code
 npm run build      # the static export, into out/
 ```
 
-| Tool | Owns | Command |
-| --- | --- | --- |
-| **Biome** | Formatting, import order, general JS/TS lint | `biome check --write .` |
-| **ESLint** | React hooks, JSX, accessibility, Next.js rules | `eslint .` |
-| **tsc** | Type checking | `tsc --noEmit` |
+| Tool       | Owns                                           | Command                 |
+| ---------- | ---------------------------------------------- | ----------------------- |
+| **Biome**  | Formatting, import order, general JS/TS lint   | `biome check --write .` |
+| **ESLint** | React hooks, JSX, accessibility, Next.js rules | `eslint .`              |
+| **tsc**    | Type checking                                  | `tsc --noEmit`          |
 
 `noExplicitAny` is an error, and `noConsole` is an error that allows `warn` and `error` only.
 
