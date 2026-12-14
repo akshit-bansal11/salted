@@ -1,15 +1,19 @@
 //! Backoff and lockout for wrong passwords. It lives next to the vault, so
-//! every process that opens that vault shares one count.
+//! every process that opens that vault shares one count. The backoff after
+//! each wrong attempt is enforced in this process: an attempt before it is
+//! over is refused, not only answered late.
 //!
 //! This stops a person or script hammering the prompt. It is not the real
 //! defence against a stolen file: anyone holding `vault.salted` can skip this
 //! entirely, which is why the key derivation is deliberately expensive.
 
 use std::{
+    collections::BTreeMap,
     fs,
     io::Write,
-    path::Path,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    path::{Path, PathBuf},
+    sync::{Mutex, MutexGuard, PoisonError},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use serde::{Deserialize, Serialize};
@@ -21,6 +25,27 @@ pub(crate) const FILE: &str = "vault.salted.lockout";
 const MAX_FAILS: u32 = 10;
 const LOCKOUT: Duration = Duration::from_secs(15 * 60);
 const BACKOFF_CAP_SECS: u64 = 30;
+
+/// Per data folder, the moment this process next takes an attempt. Kept in
+/// memory, so the file's format is unchanged, and set even when the count
+/// could not be saved.
+static NOT_BEFORE: Mutex<BTreeMap<PathBuf, Instant>> = Mutex::new(BTreeMap::new());
+
+fn not_before() -> MutexGuard<'static, BTreeMap<PathBuf, Instant>> {
+    NOT_BEFORE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The backoff left before this process takes another attempt on `dir`,
+/// rounded up to whole seconds for the message.
+fn backoff_left(dir: &Path) -> Option<Duration> {
+    let mut waits = not_before();
+    let left = waits.get(dir)?.saturating_duration_since(Instant::now());
+    if left.is_zero() {
+        waits.remove(dir);
+        return None;
+    }
+    Some(Duration::from_secs(left.as_millis().div_ceil(1000) as u64))
+}
 
 #[derive(Default, Serialize, Deserialize)]
 struct State {
@@ -71,37 +96,44 @@ fn clamp_at(dir: &Path, now: u64) -> Option<Duration> {
     (left > 0).then(|| Duration::from_secs(left))
 }
 
+/// Refuses an attempt while the vault is locked out, or while this
+/// process's backoff after the last wrong attempt is not over.
 /// Call only holding `Store::locked`: it may write the lockout file.
 pub fn check(dir: &Path) -> Result<()> {
-    match clamp_at(dir, now()) {
+    match clamp_at(dir, now()).max(backoff_left(dir)) {
         Some(remaining) => Err(Error::LockedOut { remaining }),
         None => Ok(()),
     }
 }
 
-/// Records one wrong password and returns the error to show for it.
+/// Records one wrong password and returns the error to show for it. The
+/// next attempt is refused until its wait is over. A count that cannot be
+/// saved still answers `WrongPassword` (or `LockedOut`): the attempt was
+/// wrong, and the in-memory backoff holds either way.
 pub fn fail(dir: &Path) -> Error {
     let mut state = read(dir);
     state.fails = state.fails.saturating_add(1);
-    let outcome = if state.fails >= MAX_FAILS {
+    let (outcome, wait) = if state.fails >= MAX_FAILS {
         state = State {
             fails: 0,
             until: now().saturating_add(LOCKOUT.as_secs()),
         };
-        Error::LockedOut { remaining: LOCKOUT }
+        (Error::LockedOut { remaining: LOCKOUT }, LOCKOUT)
     } else {
-        Error::WrongPassword {
+        let wait = backoff(state.fails);
+        let wrong = Error::WrongPassword {
             attempts_left: MAX_FAILS - state.fails,
-            wait: backoff(state.fails),
-        }
+            wait,
+        };
+        (wrong, wait)
     };
-    match write(dir, &state) {
-        Ok(()) => outcome,
-        Err(err) => err,
-    }
+    not_before().insert(dir.to_path_buf(), Instant::now() + wait);
+    let _ = write(dir, &state);
+    outcome
 }
 
 pub fn clear(dir: &Path) -> Result<()> {
+    not_before().remove(dir);
     match fs::remove_file(dir.join(FILE)) {
         Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err.into()),
         _ => Ok(()),
@@ -171,5 +203,35 @@ mod tests {
         write(dir.path(), &state).unwrap();
 
         assert!(matches!(fail(dir.path()), Error::LockedOut { .. }));
+    }
+
+    #[test]
+    fn an_attempt_before_the_backoff_is_over_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+
+        let Error::WrongPassword { wait, .. } = fail(dir.path()) else {
+            panic!("the first wrong attempt is not a lockout");
+        };
+
+        assert!(matches!(check(dir.path()), Err(Error::LockedOut { .. })));
+        std::thread::sleep(wait);
+        assert!(check(dir.path()).is_ok());
+    }
+
+    /// A folder the count cannot be saved in: the attempt is still wrong,
+    /// and the backoff still holds.
+    #[test]
+    fn a_count_that_cannot_be_saved_is_still_a_wrong_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("missing");
+
+        assert!(matches!(
+            fail(&missing),
+            Error::WrongPassword {
+                attempts_left: 9,
+                ..
+            }
+        ));
+        assert!(matches!(check(&missing), Err(Error::LockedOut { .. })));
     }
 }

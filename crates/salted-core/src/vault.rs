@@ -977,6 +977,12 @@ mod tests {
                 ..
             })
         ));
+        let Err(Error::WrongPassword { wait, .. }) = wrong else {
+            unreachable!("checked just above");
+        };
+        // Even the right password waits out the backoff.
+        assert!(matches!(store.unlock(MASTER), Err(Error::LockedOut { .. })));
+        std::thread::sleep(wait);
         assert!(store.unlock(MASTER).is_ok());
     }
 
@@ -1202,10 +1208,11 @@ mod tests {
             fs::read(dir.path().join("vault.salted.bak")).unwrap(),
             fs::read(store.vault_path()).unwrap()
         );
-        assert!(matches!(
-            store.recover(&old_key, OTHER),
-            Err(Error::WrongPassword { .. })
-        ));
+        let Err(Error::WrongPassword { wait, .. }) = store.recover(&old_key, OTHER) else {
+            panic!("the retired recovery key was not refused");
+        };
+        // The next attempt is taken once the backoff is over.
+        std::thread::sleep(wait);
         // The new key opens the upgraded vault.
         let (session, _) = store.recover(&new_key, OTHER).unwrap();
         // Recovery issued another key: unconfirmed until it is typed back.
@@ -1457,10 +1464,10 @@ mod tests {
         let second = store.recover(&first, OTHER).unwrap().1.key;
 
         assert!(store.unlock(OTHER).is_ok());
-        assert!(matches!(
-            store.recover(&first, MASTER),
-            Err(Error::WrongPassword { .. })
-        ));
+        let Err(Error::WrongPassword { wait, .. }) = store.recover(&first, MASTER) else {
+            panic!("the used recovery key was not refused");
+        };
+        std::thread::sleep(wait);
         assert!(store.recover(&second, MASTER).is_ok());
     }
 
