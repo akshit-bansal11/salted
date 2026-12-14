@@ -295,7 +295,7 @@ project's own README says.
 | serde / serde_json | 1.0.229 / 1.0.154 | MIT OR Apache-2.0 | — | body | postcard (another format to review) |
 | tauri / tauri-build | 2.13.0 / 2.8.0 | Apache-2.0 OR MIT | — | desktop shell | egui/eframe 0.38.0 (screen readers only on Windows/macOS per its README), slint 1.19.1 (GPL or Slint licence; accessibility coverage undocumented), iced 0.14.0 (last release a year old; accessibility undocumented) |
 | arboard | 3.7.0 | MIT OR Apache-2.0 | — | clipboard (Linux, BSD: X11 and Wayland) | x11rb + wl-clipboard-rs directly (two crates to drive by hand) |
-| objc2-app-kit / objc2-foundation | 0.3.2 / 0.3.2 | MIT | already linked by Tauri | macOS clipboard: changeCount, current-host-only, nspasteboard.org markers | arboard (no changeCount, no current-host-only option) |
+| objc2 / objc2-app-kit / objc2-foundation | 0.6.5 / 0.3.2 / 0.3.2 | MIT | already linked by Tauri | macOS clipboard: changeCount, current-host-only, one pasteboard item carrying the text and the nspasteboard.org markers | arboard (no changeCount, no current-host-only option) |
 | libc | 0.2.191 | MIT OR Apache-2.0 | already linked by Tauri | core dumps off (macOS, Linux) | rustix (not a direct Tauri dependency) |
 | windows-sys | 0.61.2 (latest 0.101.0) | MIT OR Apache-2.0 | — | Windows clipboard, dialogs | windows (heavier); held at the version 1.x proved, Dependabot moves it |
 | rfd | 0.18.0 | MIT | — | dialogs (macOS, Linux) | tauri-plugin-dialog (adds a page capability) |

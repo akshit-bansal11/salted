@@ -203,8 +203,11 @@ mod imp {
 
 #[cfg(target_os = "macos")]
 mod imp {
-    use objc2_app_kit::{NSPasteboard, NSPasteboardContentsOptions};
-    use objc2_foundation::NSString;
+    use objc2::runtime::ProtocolObject;
+    use objc2_app_kit::{
+        NSPasteboard, NSPasteboardContentsOptions, NSPasteboardItem, NSPasteboardWriting,
+    };
+    use objc2_foundation::{NSArray, NSString};
 
     use crate::{Error, Result};
 
@@ -229,16 +232,22 @@ mod imp {
         // Clears the pasteboard and keeps what follows on this Mac, out of
         // Universal Clipboard (Handoff).
         board.prepareForNewContentsWithOptions(NSPasteboardContentsOptions::CurrentHostOnly);
+        // One item holds the text and both markers and is written in one
+        // call, so no clipboard manager sees the text without them.
         // NOTE: the NSString copy is released, not wiped; AppKit keeps its
         // own copy on the pasteboard anyway until the clear.
-        if !board.setString_forType(&NSString::from_str(text), &NSString::from_str(TEXT)) {
+        let item = NSPasteboardItem::new();
+        let empty = NSString::from_str("");
+        let filled = item.setString_forType(&NSString::from_str(text), &NSString::from_str(TEXT))
+            && MARKERS
+                .iter()
+                .all(|marker| item.setString_forType(&empty, &NSString::from_str(marker)));
+        let writer = ProtocolObject::<dyn NSPasteboardWriting>::from_ref(&*item);
+        if !filled || !board.writeObjects(&NSArray::from_slice(&[writer])) {
+            board.clearContents();
             return Err(Error::Io(std::io::Error::other(
                 "macOS refused to put the value on the clipboard",
             )));
-        }
-        let empty = NSString::from_str("");
-        for marker in MARKERS {
-            board.setString_forType(&empty, &NSString::from_str(marker));
         }
         Ok(count(&board))
     }
@@ -250,6 +259,27 @@ mod imp {
         }
         board.clearContents();
         Ok(true)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// Uses the real pasteboard: the CI runner's, or that of whoever
+        /// runs the tests.
+        #[test]
+        fn a_copy_carries_both_markers_and_clears_by_its_change_count() {
+            let sequence = copy_secret("salted clipboard test").unwrap();
+            let board = NSPasteboard::generalPasteboard();
+            let has = |kind: &str| board.stringForType(&NSString::from_str(kind)).is_some();
+
+            assert!(has(TEXT));
+            for marker in MARKERS {
+                assert!(has(marker), "{marker}");
+            }
+            assert!(clear_if_unchanged(sequence).unwrap());
+            assert!(!has(TEXT));
+        }
     }
 }
 

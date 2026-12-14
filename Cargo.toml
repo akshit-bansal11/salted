@@ -44,8 +44,9 @@ windows-sys = { version = "0.61.2", features = [
 ] }
 arboard = { version = "3.7.0", default-features = false }
 # macOS clipboard (objc2) and the Unix core-dump guard (libc): Tauri already
-# depends on all three directly, so
+# depends on all four directly, so
 # they add no new code to the build (versions read from Cargo.lock).
+objc2 = { version = "0.6.5", default-features = false, features = ["std"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSPasteboard"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString"] }
 libc = "0.2.191"

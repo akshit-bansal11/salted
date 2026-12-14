@@ -3367,6 +3367,7 @@ dependencies = [
  "icu_normalizer",
  "libc",
  "ml-dsa",
+ "objc2",
  "objc2-app-kit",
  "objc2-foundation",
  "proptest",

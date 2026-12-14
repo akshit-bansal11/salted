@@ -45,9 +45,12 @@ libc.workspace = true
 # Copying (clipboard.rs). Windows and macOS have their own code, which reads
 # the system's clipboard change counter; macOS's comes from the objc2 crates
 # Tauri already links. Linux and the BSDs go through arboard (X11, Wayland).
+# objc2 itself (already in Cargo.lock under both) names ProtocolObject, which
+# NSPasteboard's writeObjects takes.
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-app-kit.workspace = true
-objc2-foundation.workspace = true
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = ["NSPasteboardItem"] }
+objc2-foundation = { workspace = true, features = ["NSArray"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 arboard.workspace = true
