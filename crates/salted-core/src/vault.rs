@@ -109,7 +109,7 @@ impl Store {
     /// exists. A lockout and flag files left from a vault that is gone are
     /// cleared, and an orphaned `.bak` is kept aside (`NewVault::kept_backup`).
     pub fn create(&self, master: &str, recovery: bool) -> Result<NewVault> {
-        password::check_new("master", &nfc(master))?;
+        check_new_master(master)?;
         let (kek, salt) = password_key(master, KdfParams::DEFAULT)?;
         let body = Body::default();
         let (file, dek, issued) = seal_new(KdfParams::DEFAULT, &kek, salt, &body, recovery)?;
@@ -195,7 +195,7 @@ impl Store {
     /// Opens the vault with its recovery key and sets a new master password.
     /// Returns a new recovery key; the one used stops working.
     pub fn recover(&self, recovery_key: &str, new_master: &str) -> Result<(Session, IssuedKey)> {
-        password::check_new("master", &nfc(new_master))?;
+        check_new_master(new_master)?;
         let secret = crypto::parse_recovery_key(recovery_key).ok_or(Error::BadRecoveryKey)?;
         self.locked(|store| {
             lockout::check(store.dir())?;
@@ -304,6 +304,13 @@ impl Store {
 fn nfc(master: &str) -> Zeroizing<String> {
     let normalizer = ComposingNormalizerBorrowed::new_nfc();
     Zeroizing::new(normalizer.normalize(master).into_owned())
+}
+
+/// Checks a new master password against the policy in the NFC form the key
+/// is derived from, so the form's live check and the save agree on its
+/// length in characters.
+pub fn check_new_master(master: &str) -> Result<()> {
+    password::check_new("master", &nfc(master))
 }
 
 /// What a master password opened in a password slot.
@@ -573,7 +580,7 @@ impl Session {
     /// default cost. Other windows go `Stale`. When the vault has a recovery
     /// key, returns its replacement: the old one opens only older copies.
     pub fn change_master(&mut self, new_master: &str) -> Result<Option<IssuedKey>> {
-        password::check_new("master", &nfc(new_master))?;
+        check_new_master(new_master)?;
         let store = self.store.clone();
         store.locked(|store| {
             let file = store.read()?;
@@ -999,6 +1006,18 @@ mod tests {
 
         assert!(store.unlock(ACCENT_NFD).is_ok());
         assert!(store.verify_master(ACCENT_NFD).is_ok());
+    }
+
+    /// 1,200 characters as typed (decomposed accents), 600 in NFC: within
+    /// the 1,024 limit in the form the key is derived from, so the live
+    /// check and the save agree.
+    #[test]
+    fn a_new_master_is_checked_in_the_form_its_key_comes_from() {
+        let nfd = "e\u{301}a\u{301}".repeat(300);
+        assert!(nfd.chars().count() > 1024);
+
+        assert!(check_new_master(&nfd).is_ok());
+        assert!(password::check_new("master", &nfd).is_err());
     }
 
     /// The re-ask needs no session: another `Store` on the same folder

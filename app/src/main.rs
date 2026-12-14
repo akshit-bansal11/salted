@@ -33,7 +33,7 @@ use std::{
 use dto::{Created, Failure, Generated, Imported, Issued, NoteText, Opened, Snapshot, Status};
 use file_dialog::Purpose;
 use salted_core::{
-    ChangeKind, Charsets, Error, FileStamp, MAX_TITLE_CHARS, Session, Store, check_new_password,
+    ChangeKind, Charsets, Error, FileStamp, MAX_TITLE_CHARS, Session, Store, check_new_master,
     clipboard, generate_password, read_text_file, release,
 };
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow};
@@ -307,7 +307,7 @@ fn status(state: State<'_, AppState>) -> Status {
 /// the form can say what is wrong before a slow submit.
 #[tauri::command]
 fn check_password(password: String) -> Result<(), Failure> {
-    Ok(check_new_password("master", &password)?)
+    Ok(check_new_master(&password)?)
 }
 
 /// Returned open: no unlock follows, so a lockout left from a vault that is
