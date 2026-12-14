@@ -105,7 +105,7 @@ const SCREENS = {
     await openSeeded(page);
     await page.keyboard.press("Control+g");
     const dialog = page.getByRole("dialog", { name: "Password generator" });
-    await expect(dialog.getByText(/ · \d+ bits$/)).toBeVisible();
+    await expect(dialog.getByText(/^(Weak|Fair|Strong|Very strong) · \d+ bits$/)).toBeVisible();
   },
   palette: async (page) => {
     await openSeeded(page);

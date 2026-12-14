@@ -63,7 +63,7 @@ test("the new-value field has its own show and hide control", async ({ page }) =
   const value = form.getByLabel("Value", { exact: true });
   await value.fill("typed-by-hand");
   await expect(value).toHaveAttribute("type", "password");
-  await expect(form.getByRole("textbox", { name: "Value", exact: true })).toHaveCount(0);
+  await expect(form.locator("textarea")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Show the new value" }).click();
   await expect(value).toHaveJSProperty("localName", "textarea");
@@ -187,6 +187,8 @@ test("delete, then lock: the delete reaches the vault first", async ({ page }) =
   await page.clock.install();
   await openVault(page);
   await deleteKey(page, "API_TOKEN");
+  // The dialog's close event runs after it looks closed; the undo line shows the delete waits.
+  await expect(undo(page)).toBeVisible();
   await page.keyboard.press("Control+l");
   await expect(page.getByRole("heading", { level: 1, name: "Unlock your vault" })).toBeVisible();
   expect(await storedKeys(page)).toEqual(["DB_PASSWORD", "SLACK_WEBHOOK"]);

@@ -130,7 +130,7 @@ test("a multi-line value is saved, revealed and copied exactly", async ({ page }
   const form = await openAddForm(page);
   await form.getByLabel("Key name", { exact: true }).fill("MULTI");
   // Hidden, the field is a password input, which holds one line. Showing it gives a textarea.
-  await expect(form.getByRole("textbox", { name: "Value", exact: true })).toHaveCount(0);
+  await expect(form.locator("textarea")).toHaveCount(0);
   await form.getByRole("button", { name: "Show the new value" }).click();
   await form.getByLabel("Value", { exact: true }).fill(value);
   await form.getByRole("button", { name: "Add key" }).click();

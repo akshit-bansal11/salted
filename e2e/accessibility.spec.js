@@ -70,7 +70,7 @@ for (const scheme of /** @type {const} */ (["light", "dark"])) {
       await openVault(page);
       await page.getByRole("button", { name: "Password generator", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: "Password generator" });
-      await expect(dialog.getByText(/ · \d+ bits$/)).toBeVisible();
+      await expect(dialog.getByText(/^(Weak|Fair|Strong|Very strong) · \d+ bits$/)).toBeVisible();
       await expectNoViolations(page);
     });
 
