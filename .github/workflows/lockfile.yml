@@ -1,5 +1,5 @@
 # Mechanical housekeeping on a runner, committed back to the branch it ran on:
-# resolves Cargo.lock, applies rustfmt and Biome's safe fixes. The maintainer's machine runs no Rust
+# resolves Cargo.lock, applies rustfmt and Biome's safe fixes, regenerates DIRECTORY-STRUCTURE.md. The maintainer's machine runs no Rust
 # toolchain, so after a Cargo.toml change or a formatting failure in the gate:
 #   gh workflow run lockfile.yml --ref <branch>
 # (The file keeps its old name: workflow_dispatch only sees workflows that exist
@@ -59,12 +59,14 @@ jobs:
       - run: cargo fmt --all
       # Biome: formatting and safe fixes only (never --unsafe).
       - run: npx --yes @biomejs/biome@2.6.10 check --write ui e2e
+      # The generated tree, so a branch that adds or removes files passes the gate's check.
+      - run: bash scripts/dirtree.sh > DIRECTORY-STRUCTURE.md
       - name: Commit if anything changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -u
-          git add Cargo.lock fuzz/Cargo.lock e2e/package-lock.json site/package-lock.json
+          git add Cargo.lock fuzz/Cargo.lock e2e/package-lock.json site/package-lock.json DIRECTORY-STRUCTURE.md
           if git diff --cached --quiet; then
             echo "nothing to commit"
           else
