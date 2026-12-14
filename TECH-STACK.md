@@ -23,13 +23,13 @@ Every crate, its licence, audit status and rejected alternatives: `docs/DESIGN.m
 | KDF | argon2 (Argon2id) | 0.6.0 |
 | Release signatures | ed25519-dalek + ml-dsa (ML-DSA-87) | 3.0.0 + 0.1.2 |
 | Checksums, HKDF hash | sha2 (SHA-512) | 0.11.3 |
-| Randomness | getrandom | 0.4.3 |
+| Randomness | getrandom | 0.4.4 |
 | Wiping | zeroize | 1.9.2 |
 | Serialisation | serde, serde_json | 1.0.229, 1.0.154 |
 | Clipboard (Linux, BSD) | arboard | 3.7.0 |
 | Clipboard (macOS) | objc2-app-kit, objc2-foundation (already linked by Tauri) | 0.3.2 |
 | Core dumps off (macOS, Linux) | libc (already linked by Tauri) | 0.2.191 |
-| Windows API | windows-sys | 0.61.2 |
+| Windows API | windows-sys | 0.101.0 |
 | Dialogs (macOS, Linux) | rfd | 0.18.0 |
 | Page | plain HTML, CSS, ES modules + JSDoc | no packages |
 | Tests | cargo test, proptest 1.12.0, tempfile 3.27.0 | |
