@@ -120,18 +120,8 @@
   --shadow-card: var(--elev-card);
   --shadow-lift: var(--elev-lift);
 
-  --animate-shiny-text: shiny-text 8s infinite;
-  @keyframes shiny-text {
-    0%,
-    90%,
-    100% {
-      background-position: calc(-100% - var(--shiny-width)) 0;
-    }
-    30%,
-    60% {
-      background-position: calc(100% + var(--shiny-width)) 0;
-    }
-  }
+  /* Small body copy: cards, lists and menu items (15px). */
+  --text-body-sm: 0.9375rem;
 }
 
 @layer base {
@@ -142,8 +132,8 @@
   html {
     scroll-behavior: smooth;
     /* Anchors land below the sticky header rather than under it.
-       4rem header + 1rem of air. Section scroll-margin matches this exactly; two
-       different offsets fighting each other is what makes a heading land crooked. */
+       4rem header + 1rem of air. This is the only offset: stacking a scroll-margin on the
+       sections as well made headings land crooked. */
     scroll-padding-top: 5rem;
   }
 
@@ -175,6 +165,8 @@
 }
 
 @layer utilities {
+  /* The section eyebrow labels and the line-grid hero are the owner's chosen Rock Salt
+     layout (2026-12-09); they are kept as a decision, not decoration (DES-18). */
   /* A small section or group header: 13px bold dim, sentence case, never spaced caps. */
   .label {
     font-size: 0.8125rem;

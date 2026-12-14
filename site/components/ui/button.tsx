@@ -18,7 +18,7 @@ const buttonVariants = cva(
       size: {
         // 44px and 48px: both clear the 24x24 minimum and the 44px comfortable target.
         default: "h-12 px-5 text-base",
-        sm: "h-11 px-4 text-[0.9375rem]",
+        sm: "h-11 px-4 text-body-sm",
         icon: "size-11",
       },
     },
