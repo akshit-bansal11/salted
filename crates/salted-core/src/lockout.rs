@@ -104,10 +104,8 @@ fn read(dir: &Path, now: u64) -> Result<(State, bool)> {
 /// count or the new one, never a torn file.
 fn write(dir: &Path, state: &State) -> Result<()> {
     let file = dir.join(FILE);
-    let json = serde_json::to_vec(state)
-        .map_err(|err| named(&file, io::Error::from(err)))?;
-    crate::store::write_atomically(&file, &json, &|_| true)
-        .map_err(|err| named(&file, err))
+    let json = serde_json::to_vec(state).map_err(|err| named(&file, io::Error::from(err)))?;
+    crate::store::write_atomically(&file, &json, &|_| true).map_err(|err| named(&file, err))
 }
 
 /// `err` as an `Io` error that names the lockout file, so the page says
