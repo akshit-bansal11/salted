@@ -46,6 +46,13 @@ jobs:
       KIND: ${{ github.event_name == 'issues' && 'issue' || 'pr' }}
       # A PR from a branch of this repo: summary only, since the full review follows once CI is done.
       INTERNAL: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name == github.repository }}
+      # Held here, not inline in the prompt: a multi-line literal inside ${{ }} made the workflow fail to start.
+      GUIDE_INTERNAL: >-
+        For this PR, summarise only: what it changes and why, and what to check in the app. Do not hunt for
+        bugs; the full review runs once CI has finished. Leave out "What's wrong or missing".
+      GUIDE_EXTERNAL: >-
+        For a PR, look for bugs, anything that would fail CI, missing tests, security problems, and changes
+        outside what the PR says it does.
     steps:
       - name: Check out main (never the PR's code)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -86,11 +93,7 @@ jobs:
             2. Read .github/claude-review.md: what the repo is, and how to hunt for bugs.
             3. Look at the code on main in this checkout where it helps you judge (Read, Grep, Glob). For an issue,
                check whether it is already fixed in the code or already reported (.tldr/issues.json), and find the
-               code it is about: is the claim true as the code stands? ${{ env.INTERNAL == 'true' && 'For this PR,
-               summarise only: what it changes and why, and what to check in the app. Do not hunt for bugs; the
-               full review runs once CI has finished. Leave out "What''s wrong or missing".' || 'For a PR, look for
-               bugs, anything that would fail CI, missing tests, security problems, and changes outside what the PR
-               says it does.' }}
+               code it is about: is the claim true as the code stands? ${{ env.INTERNAL == 'true' && env.GUIDE_INTERNAL || env.GUIDE_EXTERNAL }}
             4. Write the comment to .tldr/comment.md (a later step posts it), in this shape, plain words:
 
                **TL;DR:** one or two sentences.

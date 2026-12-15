@@ -34,12 +34,31 @@ jobs:
   version:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+      # Before any build and before the owner's approval: a tag on a commit that never went through a pull request
+      # and its ci-ok check must not reach the signing key.
+      - name: The tagged commit is on main and its ci-ok passed
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.sha }}
+        run: |
+          if ! git merge-base --is-ancestor "$SHA" origin/main; then
+            echo "::error::$SHA is not on main."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100" \
+            | jq -e '[.check_runs[] | select(.name == "ci-ok") | .conclusion] | length > 0 and all(. == "success")' \
+            || { echo "::error::$SHA has no passing ci-ok check."; exit 1; }
       - id: version
         name: Tag, Cargo.toml and tauri.conf.json agree
         env:

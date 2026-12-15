@@ -21,6 +21,7 @@ updates:
     open-pull-requests-limit: 3
     commit-message: { prefix: "build(deps)" }
     # eslint-config-next 16.5.1 peers on typescript >=4.8.4 <6.1.0, and typescript-eslint does not support TS 7.
+    # Review by 2027-03-15 (OPEN_ITEMS.md): drop the ignore once both support the newer TypeScript.
     ignore:
       - dependency-name: typescript
         versions: [">=6.1.0"]
