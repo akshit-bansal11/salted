@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { openVault, unlock } from "./harness.js";
+import { openVault, skipTime, UNDO_MS, unlock } from "./harness.js";
 
 const NOTES = [
   ["Router", "admin password is on the sticker"],
@@ -15,7 +15,7 @@ const titleField = (page) => page.getByLabel("Title", { exact: true });
 /** @param {import("@playwright/test").Page} page */
 const textField = (page) => page.getByLabel("Text", { exact: true });
 /** @param {import("@playwright/test").Page} page */
-const noteStatus = (page) => page.locator(".note-status");
+const noteStatus = (page) => page.getByRole("status", { name: "Note status" });
 /** @param {import("@playwright/test").Page} page */
 const noteList = (page) => page.getByRole("list", { name: "Notes" });
 /**
@@ -135,7 +135,7 @@ test("import, then keep the original", async ({ page }) => {
   });
   await openNotes(page);
   await page.getByRole("button", { name: "Import a text file" }).click();
-  const dialog = page.getByRole("dialog", { name: 'Imported "wifi.txt" (15 bytes)' });
+  const dialog = page.getByRole("dialog", { name: "Imported “wifi.txt” (15 bytes)" });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("The original is still on disk, unencrypted.");
   await expect(dialog).toContainText(SHRED_WORDING);
@@ -159,7 +159,7 @@ test("import, then overwrite and delete the original", async ({ page }) => {
   });
   await openNotes(page);
   await page.getByRole("button", { name: "Import a text file" }).click();
-  const dialog = page.getByRole("dialog", { name: /^Imported "wifi.txt"/ });
+  const dialog = page.getByRole("dialog", { name: /^Imported “wifi.txt”/ });
   await dialog.getByRole("button", { name: "Overwrite and delete original" }).click();
   await expect(dialog).toBeHidden();
   expect(await page.evaluate(() => window.__fake.shredded)).toEqual(["wifi.txt"]);
@@ -177,7 +177,7 @@ test("a failed overwrite is shown and the original can still be kept", async ({ 
   });
   await openNotes(page);
   await page.getByRole("button", { name: "Import a text file" }).click();
-  const dialog = page.getByRole("dialog", { name: /^Imported "wifi.txt"/ });
+  const dialog = page.getByRole("dialog", { name: /^Imported “wifi.txt”/ });
   await dialog.getByRole("button", { name: "Overwrite and delete original" }).click();
   await expect(dialog.getByRole("alert")).toHaveText(
     "The original file changed after import, so Salted left it alone.",
@@ -225,10 +225,11 @@ test("export asks first, and Cancel exports nothing", async ({ page }) => {
 });
 
 test("delete asks first, then removes the note", async ({ page }) => {
+  await page.clock.install();
   await openVault(page, { notes: NOTES });
   await openNote(page, "Router");
   await page.getByRole("button", { name: "Delete note" }).click();
-  const dialog = page.getByRole("dialog", { name: 'Delete "Router"?' });
+  const dialog = page.getByRole("dialog", { name: "Delete “Router”?" });
   await expect(dialog).toContainText(
     "This removes it from the vault and its backup. It cannot be undone.",
   );
@@ -237,10 +238,54 @@ test("delete asks first, then removes the note", async ({ page }) => {
   await expect(noteItem(page, "Router")).toHaveCount(0);
   await expect(textField(page)).toBeHidden();
   await expect(noteItem(page, "Recipes")).toBeFocused();
+  await expect(page.getByRole("button", { name: "Notes 2 notes" })).toBeVisible();
+  // The note leaves the list at once; the vault drops it when the time to undo is over.
+  expect(await storedNotes(page)).toHaveLength(3);
+  await skipTime(page, UNDO_MS);
+  await expect
+    .poll(async () => (await storedNotes(page)).map(([title]) => title))
+    .toEqual(["Recipes", "Wi-Fi"]);
+});
+
+test("delete a note, then Undo: it is back in the list and the vault never heard of it", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await openVault(page, { notes: NOTES });
+  await openNote(page, "Router");
+  await page.getByRole("button", { name: "Delete note" }).click();
+  await page
+    .getByRole("dialog", { name: "Delete “Router”?" })
+    .getByRole("button", { name: "Delete note" })
+    .click();
+  await expect(noteItem(page, "Router")).toHaveCount(0);
+  await expect(page.getByText("Deleted “Router” ·")).toBeVisible();
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(noteItem(page, "Router")).toBeFocused();
+  await expect(page.getByText("Restored “Router”.")).toBeVisible();
+  await skipTime(page, UNDO_MS + 1000);
+  expect(await calls(page)).not.toContain("delete_note");
+  expect(await storedNotes(page)).toHaveLength(3);
+});
+
+test("delete a note, then lock: the delete reaches the vault first", async ({ page }) => {
+  await page.clock.install();
+  await openVault(page, { notes: NOTES });
+  await openNote(page, "Router");
+  await page.getByRole("button", { name: "Delete note" }).click();
+  await page
+    .getByRole("dialog", { name: "Delete “Router”?" })
+    .getByRole("button", { name: "Delete note" })
+    .click();
+  await expect(noteItem(page, "Router")).toHaveCount(0);
+  await page.keyboard.press("Control+l");
+  await expect(page.getByRole("heading", { level: 1, name: "Unlock your vault" })).toBeVisible();
   expect((await storedNotes(page)).map(([title]) => title)).toEqual(["Recipes", "Wi-Fi"]);
 });
 
 test("a lock drops the open note's text and its pending save", async ({ page }) => {
+  await page.clock.install();
   await openVault(page, { notes: NOTES });
   await openNote(page, "Router");
   const typed = "typed just before the lock";
@@ -249,7 +294,7 @@ test("a lock drops the open note's text and its pending save", async ({ page }) 
   // The Rust side locks (idle); the autosave has not fired yet.
   await page.evaluate(() => window.__fake.emit("vault-locked", "idle"));
   await expect(page.getByRole("heading", { level: 1, name: "Unlock your vault" })).toBeVisible();
-  await expect(page.locator("textarea")).toHaveCount(0);
+  await expect(textField(page)).toHaveCount(0);
   // The textarea that held the note was emptied, not only taken off the page.
   expect(await editor.evaluate((el) => el.value)).toBe("");
   const values = await page.evaluate(() =>
@@ -261,7 +306,8 @@ test("a lock drops the open note's text and its pending save", async ({ page }) 
     expect(value).not.toContain(stored);
   }
   expect(await page.locator("body").innerText()).not.toContain(stored);
-  await page.waitForTimeout(1500);
+  // Time to let a leftover autosave fire, if the lock had not cancelled it.
+  await skipTime(page, 2000);
   expect(await calls(page)).not.toContain("update_note");
 });
 
@@ -303,7 +349,7 @@ for (const [fileName, title] of [
     }, fileName);
     await openNotes(page);
     await page.getByRole("button", { name: "Import a text file" }).click();
-    const dialog = page.getByRole("dialog", { name: /^Imported "/ });
+    const dialog = page.getByRole("dialog", { name: /^Imported “/ });
     await dialog.getByRole("button", { name: "Keep it" }).click();
     await expect(titleField(page)).toHaveValue(title);
   });
@@ -406,7 +452,7 @@ for (const choice of ["Keep editing", "Lock and lose changes"]) {
       await expect(
         page.getByRole("heading", { level: 1, name: "Unlock your vault" }),
       ).toBeVisible();
-      await expect(page.locator("textarea")).toHaveCount(0);
+      await expect(textField(page)).toHaveCount(0);
     }
   });
 }

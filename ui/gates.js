@@ -3,7 +3,15 @@
 import * as api from "./api.js";
 import { askDialog } from "./dialogs.js";
 import { alertLine, brand, field, h, run } from "./dom.js";
-import { byId, hooks, SUPPORT_EMAIL, sayError, state } from "./state.js";
+import {
+  byId,
+  hooks,
+  MASTER_FIELD,
+  PASSWORD_HINT,
+  SUPPORT_EMAIL,
+  sayError,
+  state,
+} from "./state.js";
 
 /** @typedef {import("./dom.js").Child} Child */
 
@@ -43,10 +51,10 @@ function facts() {
 function gate(title, lede, ...content) {
   stopCountdown();
   const heading = h("h1", { tabindex: "-1" }, title);
-  byId("main").replaceChildren(
+  byId("app").replaceChildren(
     h(
-      "div",
-      { class: "gate" },
+      "main",
+      { id: "main", class: "gate", tabindex: "-1" },
       h("div", { class: "gate-brand" }, brand()),
       h(
         "div",
@@ -76,12 +84,13 @@ function links(...buttons) {
 /**
  * The ticking text is hidden from assistive tech; the live region speaks only at the start
  * and at the end, so a screen reader is not interrupted every second.
- * @param {HTMLElement} line the visible, aria-hidden text
+ * @param {HTMLElement} line the visible, aria-hidden text; its paragraph shows only now
  * @param {HTMLElement} spoken the live region
  * @param {number} seconds
  */
 function startCountdown(line, spoken, seconds) {
   stopCountdown();
+  if (line.parentElement) line.parentElement.hidden = false;
   const end = Date.now() + seconds * 1000;
   spoken.textContent = `Too many wrong attempts. You can try again in ${seconds} seconds.`;
   const tick = () => {
@@ -122,15 +131,13 @@ export function renderProblem(message) {
 
 export function renderUnlock() {
   state.screen = "unlock";
-  const master = field({
-    label: "Master password",
-    type: "password",
-    autocomplete: "current-password",
-  });
+  const master = field(MASTER_FIELD);
   const error = alertLine();
   const waitText = h("span", { "aria-hidden": "true" });
+  // The live region is always there and empty, so what it later says is announced; the
+  // visible line stays hidden until there is a countdown.
   const waitSpoken = h("span", { class: "sr", role: "status" });
-  const wait = h("p", { class: "form-error" }, waitText, waitSpoken);
+  const wait = h("p", { class: "form-error", hidden: true }, waitText);
   const submit = h("button", { type: "submit", class: "btn btn-primary btn-wide" }, "Unlock");
   const forgot = h("button", { type: "button", class: "link" }, "Forgot it? Use the recovery key");
   forgot.addEventListener("click", renderRecover);
@@ -156,6 +163,7 @@ export function renderUnlock() {
     master.el,
     error,
     wait,
+    waitSpoken,
     h("div", { class: "form-actions" }, submit),
     links(forgot),
   );
@@ -169,17 +177,20 @@ export function renderUnlock() {
       return;
     }
     master.setError("");
-    master.clear();
     void run(
       submit,
       "Unlocking…",
       async () => {
         // Upgrading an older vault that had a recovery key issues a new one.
-        await hooks.enter(await api.unlock(password));
+        const opened = await api.unlock(password);
+        master.clear();
+        await hooks.enter(opened);
       },
       (message) => {
         error.textContent = message;
+        // Kept, and selected, so the next try overwrites it.
         master.input.focus();
+        master.input.select();
         void refreshLockout();
       },
     );
@@ -205,7 +216,7 @@ function renderRecover() {
     type: "password",
     autocomplete: "new-password",
     policy: true,
-    hint: "At least 15 characters. Salted rejects passwords found in known leaks.",
+    hint: PASSWORD_HINT,
   });
   const again = field({
     label: "Confirm new master password",
@@ -253,13 +264,13 @@ function renderRecover() {
       return;
     }
     again.setError("");
-    fresh.clear();
-    again.clear();
     void run(
       submit,
       "Recovering…",
       async () => {
         const opened = await api.recover(key, password);
+        fresh.clear();
+        again.clear();
         recoveryKey.clear();
         await hooks.enter(opened);
       },
@@ -337,7 +348,7 @@ export function renderSetup() {
     type: "password",
     autocomplete: "new-password",
     policy: true,
-    hint: "At least 15 characters. Salted rejects passwords found in known leaks.",
+    hint: PASSWORD_HINT,
   });
   const again = field({
     label: "Confirm master password",
@@ -405,9 +416,10 @@ export function renderSetup() {
           return;
         }
         master.setError("");
+        const opened = await api.create(password, recovery);
         master.clear();
         again.clear();
-        await hooks.enter(await api.create(password, recovery));
+        await hooks.enter(opened);
       },
       (message) => {
         error.textContent = message;

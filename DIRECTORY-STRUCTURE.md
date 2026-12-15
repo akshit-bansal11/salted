@@ -47,6 +47,7 @@ e2e/fake-tauri.js
 e2e/first-run.spec.js
 e2e/harness.js
 e2e/idle-lock.spec.js
+e2e/journeys.spec.js
 e2e/keys.spec.js
 e2e/layout.spec.js
 e2e/notes.spec.js
@@ -81,6 +82,7 @@ site/package.json
 site/postcss.config.mjs
 site/public/
 site/tsconfig.json
+ui/add.js
 ui/api.js
 ui/app.css
 ui/app.js
@@ -89,11 +91,16 @@ ui/dialogs.js
 ui/dom.js
 ui/gates.js
 ui/index.html
+ui/nav.js
 ui/notes.js
+ui/rows.js
+ui/secret.js
 ui/state.js
 ui/tauri.d.ts
 ui/tools.js
 ui/tsconfig.json
+ui/undo.js
 ui/vault.js
+ui/view.js
 vercel.json
 ```

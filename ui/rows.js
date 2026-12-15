@@ -1,0 +1,544 @@
+// The table of keys: the rows, the edit row, focus handling and everything a row can do.
+
+import * as api from "./api.js";
+import { confirmDialog, confirmDiscard } from "./dialogs.js";
+import { alertLine, button, h, icon, iconButton, run, uid } from "./dom.js";
+import { revealToggle, secretField } from "./secret.js";
+import {
+  copyText,
+  dateOf,
+  findRow,
+  formatDate,
+  hideRevealed,
+  hooks,
+  keysWord,
+  MASK,
+  projectRows,
+  sameName,
+  say,
+  sayError,
+  sentenceDate,
+  showValue,
+  startClipboard,
+  state,
+  visibleRows,
+} from "./state.js";
+import { commitPending, deferDelete } from "./undo.js";
+import { activeKey, setActiveKey, view } from "./view.js";
+
+// ---- Rows ---------------------------------------------------------------------------------
+
+/**
+ * @param {api.Row} row
+ * @returns {boolean}
+ */
+function isRevealed(row) {
+  const shown = state.revealed;
+  return shown !== null && shown.project === row.project && shown.key === row.key;
+}
+
+/**
+ * Puts a row's menu under its button, or above it when there is no room below.
+ * @param {HTMLElement} menu
+ * @param {HTMLElement} opener
+ */
+function placeMenu(menu, opener) {
+  const box = opener.getBoundingClientRect();
+  const below = box.bottom + 96 < window.innerHeight;
+  menu.style.top = below ? `${box.bottom + 4}px` : "auto";
+  menu.style.bottom = below ? "auto" : `${window.innerHeight - box.top + 4}px`;
+  menu.style.right = `${window.innerWidth - box.right}px`;
+}
+
+/**
+ * @param {string} iconName
+ * @param {string} label
+ * @param {string} name
+ * @param {string} act
+ */
+function menuItem(iconName, label, name, act) {
+  return h(
+    "button",
+    {
+      type: "button",
+      class: act === "delete" ? "menu-item menu-item-danger" : "menu-item",
+      "aria-label": name,
+      "data-act": act,
+    },
+    icon(iconName),
+    h("span", {}, label),
+  );
+}
+
+/**
+ * @param {api.Row} row
+ * @returns {HTMLTableRowElement}
+ */
+function rowEl(row) {
+  const shown = isRevealed(row);
+  const tr = h("tr", { tabindex: "-1" });
+  tr.dataset.key = row.key;
+  const value = shown
+    ? h("code", { class: "value" }, state.revealed?.value ?? "")
+    : h(
+        "span",
+        { class: "mask" },
+        h("span", { "aria-hidden": "true" }, MASK),
+        h("span", { class: "sr" }, "Hidden"),
+      );
+  const datetime = row.updated > 0 ? dateOf(row.updated).toISOString() : null;
+  const toggleName = `${shown ? "Hide" : "Show"} value of ${row.key}`;
+  const toggle = iconButton(shown ? "eye-off" : "eye", toggleName, { act: "toggle" });
+  const copy = button({
+    icon: "copy",
+    label: "Copy",
+    name: `Copy value of ${row.key}`,
+    kind: "ghost",
+    act: "copy",
+  });
+  const menu = h(
+    "div",
+    { id: uid("row-menu"), popover: "auto", class: "menu" },
+    menuItem("pencil", "Edit", `Edit ${row.key}`, "edit"),
+    menuItem("trash", "Delete", `Delete ${row.key}`, "delete"),
+  );
+  const more = iconButton("more", `More actions for ${row.key}`, { title: "Edit or delete" });
+  more.setAttribute("popovertarget", menu.id);
+  more.addEventListener("click", () => placeMenu(menu, more));
+  tr.append(
+    h(
+      "th",
+      { scope: "row", class: "cell-key" },
+      row.key,
+      h("span", { class: "when-inline" }, `Updated ${sentenceDate(row.updated)}`),
+    ),
+    h("td", { class: "cell-value" }, h("div", { class: "value-wrap" }, value, toggle)),
+    h("td", { class: "cell-when" }, h("time", { datetime }, formatDate(row.updated))),
+    h("td", { class: "cell-actions" }, h("div", { class: "row-actions" }, copy, more, menu)),
+  );
+  return tr;
+}
+
+/**
+ * The row while it is being edited. Its input keeps what was typed when the vault changes
+ * elsewhere, because the same element is put back in place.
+ * @param {api.Row} row
+ * @param {string} current
+ * @returns {HTMLTableRowElement}
+ */
+function editRowEl(row, current) {
+  const input = secretField(
+    { "aria-label": `New value for ${row.key}` },
+    () => doSave(),
+    (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        void doCancel();
+      }
+    },
+  );
+  // A value with several lines cannot sit in a password input, so it is not put anywhere
+  // readable until the person asks: the field starts empty and a button brings it in.
+  const peek = current.includes("\n")
+    ? h("button", { type: "button", class: "btn" }, "Show current value")
+    : null;
+  if (peek) {
+    input.show();
+    input.ta.placeholder = "Replace value";
+    peek.addEventListener("click", () => {
+      input.show(); // first, or the newlines would be lost in the password input
+      input.value = current;
+      initial = current;
+      peek.remove();
+      input.focus();
+    });
+  } else {
+    input.value = current;
+  }
+  /** What the field held when editing began: leaving with anything else asks first. */
+  let initial = input.value;
+  const error = alertLine("field-error");
+  const save = h("button", { type: "button", class: "btn btn-primary" }, "Save");
+  const cancel = h("button", { type: "button", class: "btn" }, "Cancel");
+  const tr = h("tr", { class: "editing", tabindex: "-1" });
+  tr.dataset.key = row.key;
+
+  const finish = () => {
+    input.value = "";
+    state.editing = null;
+    if (view) view.editRow = null;
+  };
+  const doCancel = async () => {
+    if (input.value !== initial && !(await confirmDiscard(`The new value for ${row.key}`))) {
+      input.focus();
+      return;
+    }
+    finish();
+    paintRows();
+    focusRow(row.key);
+  };
+  const doSave = () => {
+    const next = input.value;
+    if (!next) {
+      error.textContent = `Enter a value for ${row.key}, or cancel and delete the key.`;
+      input.focus();
+      return;
+    }
+    void run(
+      save,
+      "Saving…",
+      async () => {
+        const session = state.session;
+        const snapshot = await api.save(row.project, row.key, next);
+        if (session !== state.session) return;
+        finish();
+        hooks.applySnapshot(snapshot);
+        say(`Saved ${row.key}.`);
+        focusRow(row.key);
+      },
+      (message) => {
+        error.textContent = message;
+      },
+    );
+  };
+  save.addEventListener("click", doSave);
+  cancel.addEventListener("click", () => void doCancel());
+  tr.append(
+    h("th", { scope: "row", class: "cell-key" }, row.key),
+    h(
+      "td",
+      { class: "cell-value" },
+      h(
+        "div",
+        { class: "input-row" },
+        input.box,
+        revealToggle(input, "the value being edited"),
+        peek,
+      ),
+      error,
+    ),
+    h("td", { class: "cell-when" }, h("time", {}, formatDate(row.updated))),
+    h("td", { class: "cell-actions" }, h("div", { class: "row-actions" }, save, cancel)),
+  );
+  return tr;
+}
+
+/**
+ * @typedef {{ node: HTMLElement | null, start: number | null, end: number | null,
+ *   key: string, act: string }} Saved
+ */
+
+/** @returns {Saved | null} where focus is inside the table, so it can be put back */
+function captureFocus() {
+  const active = document.activeElement;
+  if (!view || !(active instanceof HTMLElement) || !view.tbody.contains(active)) return null;
+  const inEdit = view.editRow?.contains(active) ?? false;
+  return {
+    node: inEdit ? active : null,
+    start: active instanceof HTMLInputElement ? active.selectionStart : null,
+    end: active instanceof HTMLInputElement ? active.selectionEnd : null,
+    key: active.closest("tr")?.dataset.key ?? "",
+    act: active.dataset.act ?? "",
+  };
+}
+
+/** @param {Saved | null} saved */
+function restoreFocus(saved) {
+  if (!saved || !view) return;
+  if (saved.node) {
+    saved.node.focus();
+    if (saved.node instanceof HTMLInputElement && saved.start !== null && saved.end !== null) {
+      saved.node.setSelectionRange(saved.start, saved.end);
+    }
+    return;
+  }
+  const tr = [...view.tbody.rows].find((candidate) => candidate.dataset.key === saved.key);
+  const target = saved.act ? tr?.querySelector(`[data-act="${saved.act}"]`) : tr;
+  if (target instanceof HTMLElement) target.focus();
+  else if (tr) tr.focus();
+}
+
+/** @param {string} key */
+export function focusRow(key) {
+  const tr = view ? [...view.tbody.rows].find((r) => r.dataset.key === key) : undefined;
+  tr?.focus();
+}
+
+/** Gives the active row the only tab stops, for it and its buttons. */
+function syncTabStops() {
+  if (!view) return;
+  const rows = [...view.tbody.rows];
+  if (!rows.some((tr) => tr.dataset.key === activeKey)) {
+    setActiveKey(rows[0]?.dataset.key ?? "");
+  }
+  for (const tr of rows) {
+    if (tr === view.editRow) continue;
+    const isActive = tr.dataset.key === activeKey;
+    tr.tabIndex = isActive ? 0 : -1;
+    for (const control of tr.querySelectorAll("button")) control.tabIndex = isActive ? 0 : -1;
+  }
+}
+
+export function paintMeta() {
+  if (!view) return;
+  const all = projectRows();
+  const query = state.filter.trim();
+  if (query) {
+    const n = visibleRows().length;
+    const verb = n === 1 ? "matches" : "match";
+    view.meta.textContent = `${n} of ${keysWord(all.length)} ${verb} “${query}”`;
+    return;
+  }
+  const latest = Math.max(0, ...all.map((row) => row.updated));
+  view.meta.textContent =
+    latest > 0
+      ? `${keysWord(all.length)} · last changed ${sentenceDate(latest)}`
+      : keysWord(all.length);
+}
+
+export function paintRows() {
+  if (!view) return;
+  const saved = captureFocus();
+  const all = projectRows();
+  const rows = visibleRows();
+  const editing = state.editing;
+  const nodes = rows.map((row) => {
+    if (
+      editing &&
+      view?.editRow &&
+      row.key === editing.key &&
+      sameName(row.project, editing.project)
+    ) {
+      return view.editRow;
+    }
+    return rowEl(row);
+  });
+  view.tbody.replaceChildren(...nodes);
+  view.empty.replaceChildren();
+  if (rows.length === 0) {
+    if (all.length === 0) {
+      const add = h("button", { type: "button", class: "btn btn-primary" }, "Add a key");
+      add.addEventListener("click", () => hooks.focusAdd());
+      view.empty.append(
+        h("h2", {}, `No keys in ${state.project} yet`),
+        h(
+          "p",
+          {},
+          "Values are encrypted on this computer and stay hidden until you ask to see one.",
+        ),
+        add,
+      );
+    } else {
+      const clear = h("button", { type: "button", class: "btn" }, "Clear search");
+      clear.addEventListener("click", () => {
+        state.filter = "";
+        if (view) view.search.value = "";
+        paintRows();
+        view?.search.focus();
+      });
+      view.empty.append(
+        h("h2", {}, "No key matches"),
+        h("p", {}, `No key name in ${state.project} contains “${state.filter.trim()}”.`),
+        clear,
+      );
+    }
+  }
+  view.empty.hidden = rows.length > 0;
+  paintMeta();
+  syncTabStops();
+  restoreFocus(saved);
+}
+
+// ---- Row actions --------------------------------------------------------------------------
+
+/** @param {api.Row} row */
+async function copyRow(row) {
+  try {
+    const seconds = await api.copy(row.project, row.key);
+    startClipboard(seconds);
+    say(`Copied the value of ${row.key}. The clipboard clears in ${seconds} s.`);
+  } catch (err) {
+    sayError(api.messageOf(err));
+  }
+}
+
+/** @param {api.Row} row */
+async function startEdit(row) {
+  if (!view) return;
+  if (state.editing && state.editing.key === row.key) {
+    /** @type {HTMLElement | null | undefined} */ (
+      view.editRow?.querySelector("input, textarea")
+    )?.focus();
+    return;
+  }
+  const session = state.session;
+  try {
+    const current = await api.reveal(row.project, row.key);
+    if (session !== state.session) return;
+    hideRevealed();
+    if (state.editing) say(`Edit of ${state.editing.key} cancelled.`);
+    state.editing = { project: row.project, key: row.key };
+    view.editRow = editRowEl(row, current);
+    paintRows();
+    /** @type {HTMLElement | null} */ (view.editRow.querySelector("input, textarea"))?.focus();
+  } catch (err) {
+    if (session === state.session) sayError(api.messageOf(err));
+  }
+}
+
+/** @param {api.Row} row */
+async function deleteRow(row) {
+  const ok = await confirmDialog({
+    title: `Delete ${row.key}?`,
+    message: `This deletes ${row.key} from the project ${row.project}. It cannot be undone.`,
+    confirmLabel: `Delete ${row.key}`,
+    danger: true,
+  });
+  if (!ok) {
+    focusRow(row.key);
+    return;
+  }
+  // A delete still waiting is sent first, so the rows below are the ones that will be left.
+  await commitPending();
+  const rows = visibleRows();
+  const index = rows.findIndex((candidate) => candidate.key === row.key);
+  const neighbour = rows[index + 1] ?? rows[index - 1];
+  if (state.editing?.key === row.key && sameName(state.editing.project, row.project)) {
+    state.editing = null;
+    if (view) view.editRow = null;
+  }
+  // The row leaves at once and the delete is sent after UNDO_MS, so Undo has something to undo.
+  await deferDelete({
+    kind: "key",
+    id: row.key,
+    project: row.project,
+    name: row.key,
+    commit: async () => {
+      const session = state.session;
+      const snapshot = await api.deleteKey(row.project, row.key);
+      if (session === state.session) hooks.applySnapshot(snapshot);
+    },
+    restore: () => focusRow(row.key),
+  });
+  if (neighbour) focusRow(neighbour.key);
+  else view?.addButton.focus();
+}
+
+/**
+ * @param {string} name
+ * @param {api.Row} row
+ */
+function act(name, row) {
+  if (name === "toggle") {
+    if (isRevealed(row)) hideRevealed();
+    else void showValue(row.project, row.key, row.updated);
+  } else if (name === "copy") void copyRow(row);
+  else if (name === "edit") void startEdit(row);
+  else if (name === "delete") void deleteRow(row);
+}
+
+/** @returns {boolean} whether the person has text selected on the page */
+function hasSelection() {
+  const active = document.activeElement;
+  if (
+    (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) &&
+    active.selectionStart !== active.selectionEnd
+  ) {
+    return true;
+  }
+  return (window.getSelection()?.toString() ?? "") !== "";
+}
+
+/** @param {KeyboardEvent} event */
+function onTableKey(event) {
+  if (!view) return;
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  // The edit row handles its own keys.
+  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+  const menu = target.closest("[popover]");
+  if (menu instanceof HTMLElement) {
+    // Inside a row's menu only Escape means something: close it, back to its button.
+    if (event.key === "Escape") {
+      event.preventDefault();
+      menu.hidePopover();
+      const opener = view.tbody.querySelector(`[popovertarget="${menu.id}"]`);
+      if (opener instanceof HTMLElement) opener.focus();
+    }
+    return;
+  }
+  const tr = target.closest("tr");
+  const rows = [...view.tbody.rows];
+  const row = tr?.dataset.key ? findRow(tr.dataset.key) : undefined;
+  const index = tr ? rows.indexOf(tr) : -1;
+  const mod = event.ctrlKey || event.metaKey;
+
+  if (event.key === "Escape") {
+    event.preventDefault();
+    // On a menu's own button Escape closes the open menu and stays put.
+    const open = tr?.querySelector("[popover]:popover-open");
+    if (open instanceof HTMLElement) {
+      open.hidePopover();
+      return;
+    }
+    hideRevealed();
+    view.search.focus();
+    return;
+  }
+  if (!tr || !row) return;
+  if (!mod && !event.altKey && !event.shiftKey) {
+    /** @type {number | null} */
+    let to = null;
+    if (event.key === "ArrowDown") to = Math.min(rows.length - 1, index + 1);
+    else if (event.key === "ArrowUp") to = Math.max(0, index - 1);
+    else if (event.key === "Home") to = 0;
+    else if (event.key === "End") to = rows.length - 1;
+    if (to !== null) {
+      event.preventDefault();
+      rows[to]?.focus();
+      return;
+    }
+    if (event.key === "Enter" && target === tr) {
+      event.preventDefault();
+      act("toggle", row);
+    } else if (event.key === "F2") {
+      event.preventDefault();
+      act("edit", row);
+    } else if (event.key === "Delete") {
+      event.preventDefault();
+      act("delete", row);
+    }
+    return;
+  }
+  if (mod && !event.altKey && event.key.toLowerCase() === "c" && !hasSelection()) {
+    event.preventDefault();
+    if (event.shiftKey) void copyText(row.key, `the key name ${row.key}`);
+    else void copyRow(row);
+  }
+}
+
+/**
+ * Wires the table body's keyboard, focus and click handling.
+ * @param {HTMLTableSectionElement} tbody
+ */
+export function bindTable(tbody) {
+  tbody.addEventListener("keydown", onTableKey);
+  tbody.addEventListener("focusin", (event) => {
+    const tr = event.target instanceof Element ? event.target.closest("tr") : null;
+    if (tr?.dataset.key && tr.dataset.key !== activeKey && tr !== view?.editRow) {
+      setActiveKey(tr.dataset.key);
+      syncTabStops();
+    }
+  });
+  tbody.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const control = target?.closest("button[data-act]");
+    const key = control?.closest("tr")?.dataset.key;
+    const row = key ? findRow(key) : undefined;
+    if (!(control instanceof HTMLElement) || !row) return;
+    const menu = control.closest("[popover]");
+    if (menu instanceof HTMLElement) menu.hidePopover();
+    act(control.dataset.act ?? "", row);
+  });
+}

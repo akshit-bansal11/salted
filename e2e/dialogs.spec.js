@@ -67,7 +67,7 @@ test("Use as new value fills and focuses the value field", async ({ page }) => {
   const form = await openAddForm(page);
   await form.getByRole("button", { name: "Generate a password" }).click();
   const dialog = page.getByRole("dialog", { name: "Password generator" });
-  await expect(dialog.getByText(/ · \d+ bits$/)).toBeVisible();
+  await expect(dialog.getByText(/^(Weak|Fair|Strong|Very strong) · \d+ bits$/)).toBeVisible();
   await dialog.getByRole("button", { name: "Use as new value" }).click();
 
   await expect(dialog).toBeHidden();

@@ -38,6 +38,16 @@
     exportResult: true,
     /** The notes export_note_plain wrote, as {title, text}. */
     exported: /** @type {{title: string, text: string}[]} */ ([]),
+    /** What status reports for the lockout after wrong passwords; 0 is none. */
+    lockoutSecs: 0,
+    /** What status reports as the reason the vault cannot be opened; "" is none. */
+    problem: "",
+    /** The file choose_file returns, or null when the person cancels. */
+    chosen: /** @type {string | null} */ (null),
+    /** The backup restore opens, with the password it needs; null is no backup at all. */
+    backup: /** @type {{master: string} | null} */ (null),
+    /** The file name verify_download reports as verified; null fails with no release key. */
+    verified: /** @type {string | null} */ (null),
     clipboard: "",
     /** @type {Map<string, Set<(e: {payload: unknown}) => void>>} */
     listeners: new Map(),
@@ -148,9 +158,9 @@
       vaultPath: "/fake/salted/vault.salted",
       exists: fake.exists,
       unlocked: fake.unlocked,
-      lockoutSecs: 0,
+      lockoutSecs: fake.lockoutSecs,
       recovery: fake.recovery,
-      problem: "",
+      problem: fake.problem,
       migratedFrom: fake.migratedFrom,
       recoveryUnconfirmed: fake.unconfirmed,
       backupPending: false,
@@ -201,10 +211,18 @@
       Object.assign(fake, { unlocked: true, master: newMaster });
       return { snapshot: snapshot(), ...issue(), upgraded: false, keptBackup: null };
     },
-    choose_file: () => null,
-    restore: () => fail("io", "Choose a file first."),
+    choose_file: () => fake.chosen,
+    restore: ({ master }) => {
+      if (!fake.backup) return fail("io", "Choose a file first.");
+      if (master !== fake.backup.master) {
+        return fail("wrong-password", "That password is not right.");
+      }
+      Object.assign(fake, { exists: true, unlocked: true, master });
+      return { snapshot: snapshot(), ...none, upgraded: false, keptBackup: null };
+    },
     export_backup: ({ master }) => needOpen() ?? needMaster(master) ?? "/fake/salted-backup.salted",
-    verify_download: () => fail("no-release-key", "This build has no release key."),
+    verify_download: () =>
+      fake.verified ?? fail("no-release-key", "This build has no release key."),
     lock: () => {
       fake.unlocked = false;
       // A lock forgets the file just imported, as AppState does.

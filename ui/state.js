@@ -6,6 +6,50 @@ import * as api from "./api.js";
 export const REVEAL_MS = 30_000;
 /** The Rust side locks after this long without activity: IDLE_LOCK in app/src/main.rs. */
 export const IDLE_LOCK_MS = 5 * 60_000;
+/** @returns {string} the idle limit in words, such as "5 minutes" */
+export const idleLockText = () => {
+  const minutes = IDLE_LOCK_MS / 60_000;
+  return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+};
+/** The one rule for a new master password, shown under every field that sets one. */
+export const PASSWORD_HINT =
+  "At least 15 characters. Salted rejects passwords found in known leaks.";
+/** @type {import("./dom.js").FieldSpec} The field that asks for the current master password. */
+export const MASTER_FIELD = {
+  label: "Master password",
+  type: "password",
+  autocomplete: "current-password",
+};
+
+const SINGLE_KEY_STORE = "salted.singleKeyShortcuts";
+
+/** @returns {boolean} */
+function readSingleKey() {
+  try {
+    return localStorage.getItem(SINGLE_KEY_STORE) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+let singleKey = readSingleKey();
+
+/**
+ * Whether single-key shortcuts (/ and ?) are on. On unless the person turned them off; the
+ * choice is not secret, so it lives in localStorage.
+ */
+export const singleKeyShortcuts = () => singleKey;
+
+/** @param {boolean} on */
+export function setSingleKeyShortcuts(on) {
+  singleKey = on;
+  try {
+    localStorage.setItem(SINGLE_KEY_STORE, on ? "on" : "off");
+  } catch {
+    // Storage is blocked: the choice holds until the window closes.
+  }
+}
+
 /** Where people get help. Shown in Settings and on the problem screen. */
 export const SUPPORT_EMAIL = "support@makeitsalted.com";
 export const WEBSITE = "makeitsalted.com";
@@ -29,6 +73,7 @@ export const MASK = "••••••••";
 
 /**
  * @typedef {{ project: string, key: string, value: string, updated: number }} Revealed
+ * @typedef {{ kind: "key" | "note", id: string, project: string }} Hidden
  * @typedef {"boot" | "problem" | "setup" | "unlock" | "vault"} Screen
  */
 
@@ -53,6 +98,8 @@ export const state = {
   activeAt: 0,
   /** Bumped on every lock. A result awaited across a lock belongs to a dead session. */
   session: 0,
+  /** A key or note the person deleted that the vault still holds, until its undo time ends. */
+  hidden: /** @type {Hidden | null} */ (null),
 };
 
 /**
@@ -125,12 +172,56 @@ export function byId(id) {
   return el;
 }
 
+/** @returns {api.Row[]} every key of the current project, except one waiting to be deleted */
+export function projectRows() {
+  const gone = state.hidden?.kind === "key" ? state.hidden : null;
+  return (state.snapshot?.rows ?? []).filter(
+    (row) =>
+      sameName(row.project, state.project) &&
+      !(gone && gone.id === row.key && sameName(gone.project, row.project)),
+  );
+}
+
+/** @returns {api.Row[]} the current project's keys that match the search */
+export function visibleRows() {
+  const query = state.filter.trim().toLowerCase();
+  return projectRows().filter((row) => row.key.toLowerCase().includes(query));
+}
+
+/** @returns {api.NoteInfo[]} every note, except one waiting to be deleted */
+export function visibleNotes() {
+  const gone = state.hidden?.kind === "note" ? state.hidden.id : "";
+  return (state.snapshot?.notes ?? []).filter((note) => note.id !== gone);
+}
+
+/**
+ * @param {string} key
+ * @returns {api.Row | undefined}
+ */
+export function findRow(key) {
+  return projectRows().find((row) => row.key === key);
+}
+
+/** @param {number} n */
+export function keysWord(n) {
+  return `${n} ${n === 1 ? "key" : "keys"}`;
+}
+
+/**
+ * A date for the middle of a sentence: "today", "yesterday" or "3 Dec 2026".
+ * @param {number} updated
+ */
+export function sentenceDate(updated) {
+  const when = formatDate(updated);
+  return /^\d/.test(when) ? when : when.toLowerCase();
+}
+
 /** @type {number | undefined} */
 let messageTimer;
 
 /** @param {string} text */
 export function say(text) {
-  byId("err").textContent = "";
+  clearError();
   byId("msg").textContent = text;
   clearTimeout(messageTimer);
   messageTimer = window.setTimeout(() => {
@@ -138,14 +229,22 @@ export function say(text) {
   }, 12_000);
 }
 
-/** @param {string} text */
+/** Empties the error line and its Dismiss button. */
+export function clearError() {
+  byId("err").textContent = "";
+  byId("err-dismiss").hidden = true;
+}
+
+/**
+ * An error stays until the next message or until the person dismisses it: it may be the only
+ * sign that something failed, and a timer would remove it unread (WCAG 2.2.1).
+ * @param {string} text
+ */
 export function sayError(text) {
   byId("msg").textContent = "";
   byId("err").textContent = text;
+  byId("err-dismiss").hidden = text === "";
   clearTimeout(messageTimer);
-  messageTimer = window.setTimeout(() => {
-    byId("err").textContent = "";
-  }, 20_000);
 }
 
 /** @param {string} text */
@@ -188,14 +287,20 @@ export function startClipboard(seconds) {
  * Copies through the Rust side, which schedules the clear. Never navigator.clipboard.
  * @param {string} value
  * @param {string} what
+ * @param {HTMLElement} [into] a status line inside the open dialog, which a screen reader
+ *   hears even though the status bar behind a modal dialog is inert
  */
-export async function copyText(value, what) {
+export async function copyText(value, what, into) {
   try {
     const seconds = await api.copyText(value);
     startClipboard(seconds);
-    say(`Copied ${what}. The clipboard clears in ${seconds} s.`);
+    const message = `Copied ${what}. The clipboard clears in ${seconds} s.`;
+    say(message);
+    if (into) into.textContent = message;
   } catch (err) {
-    sayError(api.messageOf(err));
+    const message = api.messageOf(err);
+    sayError(message);
+    if (into) into.textContent = message;
   }
 }
 
@@ -239,6 +344,7 @@ export function wipeSecrets() {
   clearTimeout(revealTimer);
   state.revealed = null;
   state.editing = null;
+  state.hidden = null;
   state.snapshot = null;
   state.extraProjects.clear();
   state.filter = "";

@@ -10,11 +10,18 @@
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
-    <main id="main" tabindex="-1"></main>
+    <div id="app"></div>
     <footer class="statusbar">
       <div class="status-text">
         <p id="msg" role="status" aria-live="polite"></p>
-        <p id="err" role="alert"></p>
+        <div class="status-row">
+          <p id="err" role="alert"></p>
+          <button id="err-dismiss" type="button" class="link" hidden>Dismiss</button>
+        </div>
+        <p id="undo" class="status-row" role="status" hidden>
+          <span id="undo-text"></span>
+          <button id="undo-btn" type="button" class="link">Undo</button>
+        </p>
       </div>
       <div class="status-side">
         <div id="clip" class="clip" hidden>

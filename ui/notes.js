@@ -5,7 +5,8 @@
 import * as api from "./api.js";
 import { confirmDialog, modal } from "./dialogs.js";
 import { alertLine, button, h, run, uid } from "./dom.js";
-import { dateOf, formatDate, hooks, say, sayError, state } from "./state.js";
+import { dateOf, formatDate, hooks, say, sayError, state, visibleNotes } from "./state.js";
+import { commitPending, deferDelete } from "./undo.js";
 
 /** The core's limit on a note's text: 1 MiB of UTF-8. */
 const MAX_NOTE_BYTES = 1024 * 1024;
@@ -47,8 +48,8 @@ let searchSeq = 0;
 let openSeq = 0;
 let busy = false;
 
-/** @returns {api.NoteInfo[]} */
-const notesInfo = () => state.snapshot?.notes ?? [];
+/** @returns {api.NoteInfo[]} the notes, except one waiting to be deleted */
+const notesInfo = () => visibleNotes();
 
 /** @param {string} text */
 const bytesOf = (text) => new TextEncoder().encode(text).length;
@@ -480,7 +481,7 @@ async function importNote() {
  */
 async function askShred(fileName, bytes) {
   const session = state.session;
-  const m = modal(`Imported "${fileName}" (${sizeText(bytes)})`, { dismissible: false });
+  const m = modal(`Imported “${fileName}” (${sizeText(bytes)})`, { dismissible: false });
   const error = alertLine();
   const keep = h("button", { type: "button", class: "btn" }, "Keep it");
   const shred = h(
@@ -562,7 +563,7 @@ async function deleteNote() {
   const id = open.id;
   const title = notesInfo().find((note) => note.id === id)?.title ?? view.title.value.trim();
   const ok = await confirmDialog({
-    title: `Delete "${title}"?`,
+    title: `Delete “${title}”?`,
     message: "This removes it from the vault and its backup. It cannot be undone.",
     confirmLabel: "Delete note",
     danger: true,
@@ -570,20 +571,26 @@ async function deleteNote() {
   if (!ok || open?.id !== id) return;
   clearTimeout(saveTimer);
   if (inFlight) await inFlight;
+  // A delete still waiting is sent first, so the list below is the one that will be left.
+  await commitPending();
   const shown = shownNotes();
   const index = shown.findIndex((note) => note.id === id);
   const neighbour = shown[index + 1] ?? shown[index - 1];
-  const session = state.session;
-  try {
-    const snapshot = await api.deleteNote(id);
-    if (session !== state.session) return;
-    closeEditor();
-    hooks.applySnapshot(snapshot);
-    say(`Deleted “${title}”.`);
-    (neighbour ? itemOf(neighbour.id) : view?.newButton)?.focus();
-  } catch (err) {
-    if (session === state.session) sayError(api.messageOf(err));
-  }
+  closeEditor();
+  // The note leaves the list at once and the delete is sent after UNDO_MS, so Undo has
+  // something to undo. Its text stays in the vault until then, never in the page.
+  await deferDelete({
+    kind: "note",
+    id,
+    name: `“${title}”`,
+    commit: async () => {
+      const session = state.session;
+      const snapshot = await api.deleteNote(id);
+      if (session === state.session) hooks.applySnapshot(snapshot);
+    },
+    restore: () => itemOf(id)?.focus(),
+  });
+  (neighbour ? itemOf(neighbour.id) : view?.newButton)?.focus();
 }
 
 // ---- The view -----------------------------------------------------------------------------
@@ -628,7 +635,7 @@ export function renderNotes() {
     "aria-describedby": sizeId,
   });
   for (const input of [title, text]) input.addEventListener("input", edited);
-  const status = h("p", { class: "note-status", role: "status" });
+  const status = h("p", { class: "note-status", role: "status", "aria-label": "Note status" });
   const size = h("p", { class: "note-size", id: sizeId });
   const exportButton = button({ label: "Export", name: "Export as plain text" });
   exportButton.addEventListener("click", () => void exportNote());

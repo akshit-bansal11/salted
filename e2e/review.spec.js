@@ -1,7 +1,18 @@
 import { expect, test } from "@playwright/test";
-import { MASTER, openAddForm, openVault, RECOVERY, rowAction } from "./harness.js";
+import {
+  MASTER,
+  openAddForm,
+  openVault,
+  RECOVERY,
+  rowAction,
+  skipTime,
+  UNDO_MS,
+} from "./harness.js";
 
 const unlockHeading = (page) => page.getByRole("heading", { level: 1, name: "Unlock your vault" });
+/** Resolves once every command the fake was delaying has answered, as the lock overtook it. */
+const answered = (page) =>
+  expect.poll(() => page.evaluate(() => window.__fake.pending.size)).toBe(0);
 
 test("a lock during a reveal leaves no secret behind", async ({ page }) => {
   await openVault(page);
@@ -12,7 +23,7 @@ test("a lock during a reveal leaves no secret behind", async ({ page }) => {
   await page.keyboard.press("Control+l");
   await expect(unlockHeading(page)).toBeVisible();
   // The reveal answers after the lock.
-  await page.waitForTimeout(700);
+  await answered(page);
   expect(await page.content()).not.toContain("alpha-secret-1");
 
   await page.evaluate(() => {
@@ -44,7 +55,7 @@ test("a key issued as a lock lands is not shown; unlock asks again", async ({ pa
     window.__fake.emit("vault-locked", "stale");
   });
   await expect(unlockHeading(page)).toBeVisible();
-  await page.waitForTimeout(800);
+  await answered(page);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(await page.content()).not.toContain(RECOVERY.slice(0, 9));
   expect(await page.evaluate(() => window.__fake.calls.includes("confirm_recovery"))).toBe(false);
@@ -82,8 +93,10 @@ test("a failed save shows its error in the dialog and keeps the value", async ({
 });
 
 test("a failed reveal, copy and delete each show an error in the status bar", async ({ page }) => {
+  await page.clock.install();
   await openVault(page);
-  const err = page.locator("#err");
+  // The only alert with text in it: the form error lines are empty here.
+  const err = page.getByRole("alert").filter({ hasText: /\S/ });
 
   await page.evaluate(() => {
     window.__fake.fail.reveal = { message: "Reveal failed." };
@@ -99,7 +112,16 @@ test("a failed reveal, copy and delete each show an error in the status bar", as
   await (await rowAction(page, "API_TOKEN", "Delete")).click();
   const sure = page.getByRole("dialog", { name: "Delete API_TOKEN?" });
   await sure.getByRole("button", { name: "Delete API_TOKEN" }).click();
+  // The delete is sent when the time to undo is over; a failure puts the row back.
+  await expect(page.getByRole("row", { name: /API_TOKEN/ })).toHaveCount(0);
+  await skipTime(page, UNDO_MS);
   await expect(err).toHaveText("Delete failed.");
+  await expect(page.getByRole("row", { name: /API_TOKEN/ })).toBeVisible();
+  // An error stays until it is dismissed.
+  await skipTime(page, 60_000);
+  await expect(err).toHaveText("Delete failed.");
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  await expect(err).toHaveCount(0);
 });
 
 test("a multi-line value is saved, revealed and copied exactly", async ({ page }) => {
@@ -108,7 +130,7 @@ test("a multi-line value is saved, revealed and copied exactly", async ({ page }
   const form = await openAddForm(page);
   await form.getByLabel("Key name", { exact: true }).fill("MULTI");
   // Hidden, the field is a password input, which holds one line. Showing it gives a textarea.
-  await expect(page.locator("textarea.secret")).toHaveCount(0);
+  await expect(form.locator("textarea")).toHaveCount(0);
   await form.getByRole("button", { name: "Show the new value" }).click();
   await form.getByLabel("Value", { exact: true }).fill(value);
   await form.getByRole("button", { name: "Add key" }).click();
