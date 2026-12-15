@@ -1,6 +1,6 @@
 # STATE.md — Salted
 
-Snapshot, rewritten in place. Last updated 2026-12-10 (repository recreated).
+Snapshot, rewritten in place. Last updated 2026-12-15 (house-rules audit merged).
 
 ## Where it stands
 
@@ -12,6 +12,7 @@ Snapshot, rewritten in place. Last updated 2026-12-10 (repository recreated).
 - 2026-12-10, at the owner's request: master passwords compared in NFC (NIST SP 800-63B Rev. 4 section 3.1.1.2), a wiping global allocator in the app, lock on OS sleep and screen lock on all three OSes, the GTK file dialog on Linux, and the watcher reading without the file lock.
 - 2026-12-10: encrypted notes inside the vault (docs/DESIGN.md "Notes (in the body)"), with import, overwrite-and-delete of the imported original (identity and SHA-512 checked through the open handle), plain export after a warning, autosave and conflict checks. Deep-reviewed; findings fixed.
 - Repository set up like Edgepad: ruleset "Protect main" (no deletion or force-push, pull request with squash merge, `ci-ok` required), ruleset "Protect release tags" (`salted-v*`, admins only), SHA-pinned actions required, read-only workflow token, CodeQL default setup, secret scanning with push protection, Dependabot alerts and security updates, private vulnerability reporting, `release` environment with the owner as required reviewer and only `salted-v*` tags.
+- 2026-12-14 to 2026-12-15: a house-rules audit of the whole project, merged as PRs #6 (CI hardening, site gate inside `ci-ok`, Node 26, `DIRECTORY-STRUCTURE.md` check, support address `support@makeitsalted.com`, a 7-day acknowledgement promise in `SECURITY.md`), #7 (site headers, motion, copy, accessibility; download buttons say "Coming with 1.0.0"), #8 (clipboard clear reads the sequence after closing, 16 KiB master-password cap, lockout on the wall clock, `.bak` replaced before the vault, shred handle fixes), #9 (10-second Undo for deletes, an off switch for the `/` and `?` shortcuts, Trusted Types in the app CSP, accessibility) and #10 (cleanup, file splits, HKDF-SHA-512 Wycheproof and ML-DSA-87 ACVP sigVer known-answer vectors). Every merge had `ci-ok` green.
 
 ## Measured (CI, ubuntu-22.04, run 47496835084)
 
@@ -20,7 +21,7 @@ Snapshot, rewritten in place. Last updated 2026-12-10 (repository recreated).
 | Unlock, Argon2id 128 MiB (format v1 default then), 1,000 entries | 273 ms | ≤ 1 s, now at 256 MiB: CI re-measures |
 | Save one entry in 1,000 | 1.70 ms | ≤ 50 ms |
 | Peak RSS of the benchmark process | 191 MB (at 128 MiB) | < 450 MiB (raised for Argon2id 256 MiB; CI re-measures) |
-| Core tests | 82 unit/property + 4 known-answer, all pass | |
+| Rust tests (CI run 49467853661, PR #10) | 172 + 20 unit/property + 7 known-answer, all pass | |
 | Fuzzing, 60 s per target | parse_vault 16.9 M, verify_release 22.9 M runs; no crash | |
 
 ## Not verified
