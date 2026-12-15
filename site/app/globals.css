@@ -117,11 +117,17 @@
   --radius-card: 14px;
   --radius-panel: 20px;
 
+  /* One soft elevation for every card: the repeated three-card rows are the owner's Rock Salt layout (2026-12-09), so they share it. */
   --shadow-card: var(--elev-card);
   --shadow-lift: var(--elev-lift);
 
-  /* Small body copy: cards, lists and menu items (15px). */
-  --text-body-sm: 0.9375rem;
+  /* Small body copy: cards, lists and menu items (16px, DES-D35). */
+  --text-body-sm: 1rem;
+
+  /* Captions and code (13px), the section heading and the hero heading at the narrowest width. */
+  --text-caption: 0.8125rem;
+  --text-section: 2rem;
+  --text-hero: 2.75rem;
 }
 
 @layer base {
@@ -150,6 +156,17 @@
     text-rendering: optimizeLegibility;
     /* Figures are tabular everywhere, so ids, byte columns and chapter times line up. */
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Headings balance their lines; paragraphs avoid a lone last word (DES-D37). */
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
   }
 
   ::selection {

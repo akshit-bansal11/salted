@@ -17,10 +17,15 @@ export function CodeBlock({
   return (
     <figure className="bg-card shadow-card overflow-hidden rounded-[var(--radius-card)]">
       <figcaption className="border-line flex items-center justify-between gap-3 border-b py-1.5 pr-1.5 pl-4">
-        <span className="truncate text-[0.8125rem] font-bold">{title}</span>
+        <span className="truncate text-caption font-bold">{title}</span>
         <CopyButton text={code} label={title} />
       </figcaption>
-      <pre className="overflow-x-auto p-4 font-mono text-[0.8125rem] leading-relaxed">
+      <pre
+        tabIndex={0}
+        role="region"
+        aria-label={title}
+        className="overflow-x-auto p-4 font-mono text-caption leading-relaxed"
+      >
         <code>{code}</code>
       </pre>
       {caption ? (

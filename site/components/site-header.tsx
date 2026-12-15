@@ -36,6 +36,21 @@ function MenuLink({
 }
 
 /**
+ * The first thing a keyboard reaches: past the header and its menus, to the page's own
+ * <main id="main">. Hidden until focused.
+ */
+export function SkipLink() {
+  return (
+    <a
+      href="#main"
+      className="bg-card text-foreground shadow-lift sr-only z-50 rounded-xl px-4 font-bold focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:flex focus:min-h-11 focus:items-center"
+    >
+      Skip to content
+    </a>
+  );
+}
+
+/**
  * Sticky header. The narrow-screen menu is a native <details> (MobileMenu closes it on a
  * link click or Escape). Below `sm` its summary is an icon alone, so the header fits a
  * 360px screen with the theme toggle in it.
@@ -43,14 +58,7 @@ function MenuLink({
 export function SiteHeader() {
   return (
     <>
-      {/* The first thing a keyboard reaches: past the header and its menus, to the page's
-          own <main id="main">. Hidden until focused. */}
-      <a
-        href="#main"
-        className="bg-card text-foreground shadow-lift sr-only z-50 rounded-xl px-4 font-bold focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:flex focus:min-h-11 focus:items-center"
-      >
-        Skip to content
-      </a>
+      <SkipLink />
       <header className="border-line bg-background/80 sticky top-0 z-40 border-b backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-[90rem] items-center gap-2 px-4 md:gap-3 md:px-6">
           <Link

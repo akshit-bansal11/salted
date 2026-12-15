@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Copy } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useEffect, useState } from "react";
 
 export function CopyButton({ text, label }: { text: string; label: string }) {
@@ -25,12 +25,12 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
   }
 
   return (
-    <>
+    <MotionConfig reducedMotion="user">
       <button
         type="button"
         onClick={copy}
         aria-label={copied ? "Copied" : `Copy ${label}`}
-        className="text-dim hover:text-foreground hover:bg-faint grid size-11 place-items-center rounded-xl transition-colors"
+        className="text-dim hover:text-foreground hover:bg-faint grid size-11 place-items-center rounded-xl transition-[color,background-color,transform] motion-safe:active:scale-[0.97]"
       >
         <AnimatePresence mode="wait" initial={false}>
           <motion.span
@@ -52,6 +52,6 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
       <span role="status" className="sr-only">
         {copied ? "Copied" : ""}
       </span>
-    </>
+    </MotionConfig>
   );
 }
