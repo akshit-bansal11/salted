@@ -10,6 +10,8 @@ There is no account, no sync and no server. The vault is a file on your disk, en
 
 This is **Salted 1.0.0, rebuilt from scratch** in 2026. It does not read the vaults or backups of the earlier app (1.0.0–1.1.0, 2025–2026), whose code is no longer published.
 
+**1.0.0 is not released yet.** Release links in this README work once it is.
+
 [![CI](https://github.com/akshit-bansal11/salted/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/akshit-bansal11/salted/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -17,7 +19,7 @@ This is **Salted 1.0.0, rebuilt from scratch** in 2026. It does not read the vau
 
 - **A copied vault file:** entries are sealed with **AES-256-GCM** under a random 256-bit data key, with a fresh key derived for every save (HKDF-SHA-512). The data key is sealed under a key derived from your master password with **Argon2id** (256 MiB, 3 passes), so every guess costs that much memory and time. A weak password is still the weak point; Salted refuses passwords under 15 characters and ones found in leaked-password lists. Vaults from earlier 1.0 builds still open and are re-saved in the current format on first unlock.
 - **An edited vault file:** every byte of the header is authenticated. A file with a lowered cost, a swapped salt or any other change does not open.
-- **Quantum computers:** the vault uses only symmetric cryptography with 256-bit keys, which a quantum computer weakens to roughly 128-bit strength, not to breakable. Nothing leaves the computer through public-key encryption, so there is nothing for someone to record now and decrypt later. Release files are signed with both **Ed25519 and ML-DSA-87** (FIPS 204), and both must verify. This is not a claim that anything is "quantum-proof": see [docs/DESIGN.md](docs/DESIGN.md#6-cnsa-20-and-post-quantum-cryptography).
+- **Quantum computers:** the vault uses only symmetric cryptography with 256-bit keys. AES-256 keeps about 128-bit strength against Grover's algorithm. Nothing leaves the computer through public-key encryption, so there is nothing to record now and decrypt later. Release signatures use ML-DSA-87 (FIPS 204) alongside Ed25519, and both must verify. Details: [docs/DESIGN.md](docs/DESIGN.md#6-cnsa-20-and-post-quantum-cryptography).
 - **Algorithms from NSA's CNSA 2.0 suite:** AES-256, SHA-512 and ML-DSA-87. The code is open-source RustCrypto and dalek crates, **not** a FIPS 140-3 validated module. Argon2id is outside CNSA's scope and is kept because it resists GPU and ASIC guessing better than PBKDF2.
 - **The clipboard and the screen:** copied values are cleared after 30 seconds and kept out of clipboard history where the system allows; one value is shown at a time; the window is hidden from screenshots on Windows and macOS.
 - **Someone at an unlocked computer, partly:** the vault locks after 5 minutes idle and on close; exporting, changing the password and deleting everything ask for the password again.
@@ -111,7 +113,7 @@ CI runs the same gate, plus Windows and macOS tests, `cargo deny`, fuzzing, benc
 
 ## Support
 
-Email **support@makeitsalted.app**, or open an issue from a template. Security holes go to a [private advisory](https://github.com/akshit-bansal11/salted/security/advisories/new). Never send your master password, recovery key or vault file to anyone. More in [.github/SUPPORT.md](.github/SUPPORT.md).
+Email **support@makeitsalted.com**, or open an issue from a template. Security holes go to a [private advisory](https://github.com/akshit-bansal11/salted/security/advisories/new). Never send your master password, recovery key or vault file to anyone. More in [.github/SUPPORT.md](.github/SUPPORT.md).
 
 ## License
 

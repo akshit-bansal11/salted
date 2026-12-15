@@ -11,4 +11,3 @@ Deferred, accepted or unprovisioned work. An entry is **deleted** when done, nev
 | No pre-commit hook (CI-SPEC CI-10) | The maintainer's machine runs no toolchain; a hook would have nothing to run | Add one if contributors with toolchains appear | 2026-12-05 |
 | Accepted advisories in `deny.toml` | Tauri's Linux GTK stack and tauri-utils pull unmaintained crates | Re-check by 2027-03-05, or when Tauri drops them | 2026-12-05 |
 | `site/` describes the 1.x app | The website was kept as-is; its copy names AES-256-GCM and the 1.x format | Update the site's copy when 1.0.0 is released | 2026-12-05 |
-| `windows-sys` held at 0.61.2 (latest 0.101.0) | The version 1.x's clipboard and dialog code was proven on | Let Dependabot move it with a CI run on Windows | 2026-12-05 |
