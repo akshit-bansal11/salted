@@ -1,16 +1,16 @@
 import { ArrowRight } from "lucide-react";
 import Image from "next/image";
 import { CodeBlock } from "@/components/code-block";
+import { DownloadButton } from "@/components/download-button";
 import { GithubMark } from "@/components/icons/github";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
-import { AnimatedShinyText } from "@/components/ui/animated-shiny-text";
 import { Badge } from "@/components/ui/badge";
 import { BlurFade } from "@/components/ui/blur-fade";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { GridPattern } from "@/components/ui/grid-pattern";
-import { LATEST_RELEASE, REPO, SUPPORT_EMAIL } from "@/lib/nav";
+import { REPO, SUPPORT_EMAIL } from "@/lib/nav";
 
 /** Every claim below is taken from README.md, SECURITY.md and docs/DESIGN.md in the repository. */
 const FACTS: { term: string; value: string }[] = [
@@ -35,7 +35,7 @@ const PROTECTS: { title: string; body: string }[] = [
   },
   {
     title: "The network",
-    body: "The app has no HTTP client and no network code. Its content security policy allows connect-src ipc: only, so the window cannot make a request even if asked to.",
+    body: "The app has no HTTP client and no network code. Its content security policy allows connect-src to its own IPC channel only, so the window cannot make a request even if asked to.",
   },
   {
     title: "Clipboard and screen",
@@ -80,7 +80,7 @@ const PLATFORMS: { name: string; file: string }[] = [
     file: "exe: the whole app, no installer, no admin rights",
   },
   { name: "macOS", file: "dmg: ad-hoc signed, not notarized" },
-  { name: "Linux, x86_64", file: "AppImage, or deb for Debian and Ubuntu" },
+  { name: "Linux, x86_64 and arm64", file: "AppImage, or deb for Debian and Ubuntu" },
 ];
 
 const VERIFY = `# Linux
@@ -125,16 +125,16 @@ const FAQ: { q: string; a: string }[] = [
     a: "No independent security audit has been done. The primitives come from RustCrypto and dalek crates. How Salted combines them has been reviewed only by its maintainers. The macOS and Linux builds pass CI but have not been run on real machines by the maintainer.",
   },
   {
-    q: "Does Salted follow CNSA 2.0?",
-    a: "Its algorithms do: AES-256-GCM for the vault, SHA-512 for release checksums, and ML-DSA-87 (with Ed25519 beside it) for release signatures. It needs no ML-KEM-1024, because nothing is ever exchanged over a network, and it does not use LMS or XMSS, whose one-time keys break if signing state is ever reused. The code is open-source RustCrypto and dalek crates, not a FIPS 140-3 validated module. Argon2id is outside CNSA and is kept because it resists GPU and ASIC guessing better than PBKDF2.",
+    q: "Does Salted use CNSA 2.0 algorithms?",
+    a: "It uses the algorithms CNSA 2.0 names: AES-256-GCM for the vault, SHA-512 for release checksums, and ML-DSA-87 (with Ed25519 beside it) for release signatures. It needs no ML-KEM-1024, because nothing is ever exchanged over a network, and it does not use LMS or XMSS, whose one-time keys break if signing state is ever reused. The code is open-source RustCrypto and dalek crates, not a FIPS 140-3 validated module. Argon2id is outside CNSA and is kept because it resists GPU and ASIC guessing better than PBKDF2.",
   },
   {
     q: "I used an earlier 1.0 build. Does my vault still open?",
     a: "Yes. The first unlock moves it to the current format (AES-256-GCM, Argon2id 256 MiB). If it had a recovery key, you are shown a new one to save, and the old one stops working; backups you exported before still open with the old key, so delete them once you have a new backup.",
   },
   {
-    q: "Can I move a vault from Saltcellar 1.x?",
-    a: "No. Salted 1.0.0 was rebuilt from scratch and does not read the vaults or backups of the earlier app.",
+    q: "Can I move a vault from Saltcellar?",
+    a: "Yes, with one exception. If Salted finds no vault on first start but the old saltcellar data folder has vault.saltcellar, it copies the vault in once and leaves the old files alone. Backups saved as .saltcellar still restore. Only the 1.x .lokey format is not read.",
   },
   {
     q: "How do I get help?",
@@ -153,7 +153,7 @@ function Heading({
 }) {
   return (
     <BlurFade>
-      <p className="text-saffron-ink text-[0.9375rem] font-bold">{eyebrow}</p>
+      <p className="text-saffron-ink text-body-sm font-bold">{eyebrow}</p>
       <h2 className="mt-2 max-w-[22ch] text-[2rem] leading-[1.08] font-black tracking-[-0.02em] md:text-5xl">
         {title}
       </h2>
@@ -166,14 +166,14 @@ function Heading({
   );
 }
 
-const SECTION = "mx-auto max-w-[80rem] scroll-mt-20 px-4 py-14 md:px-6 md:py-20";
+const SECTION = "mx-auto max-w-[80rem] px-4 py-14 md:px-6 md:py-20";
 
 export default function Page() {
   return (
     <div id="top" className="min-h-dvh">
       <SiteHeader />
 
-      <main id="main" className="scroll-mt-16">
+      <main id="main">
         <section className="relative overflow-hidden">
           <GridPattern
             width={35}
@@ -185,9 +185,7 @@ export default function Page() {
           <div className="relative mx-auto grid max-w-[80rem] gap-14 px-4 pt-12 pb-16 md:px-6 md:pt-20 md:pb-24 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-20">
             <div>
               <p className="bg-card shadow-card inline-flex rounded-full px-4 py-1.5 text-sm font-bold">
-                <AnimatedShinyText>
-                  Local · Encrypted · Windows, macOS, Linux
-                </AnimatedShinyText>
+                Local · Encrypted · Windows, macOS, Linux
               </p>
               <h1 className="mt-6 max-w-[14ch] text-[2.75rem] leading-[1.02] font-black tracking-[-0.025em] sm:text-6xl lg:text-7xl">
                 Make it salted.
@@ -199,11 +197,7 @@ export default function Page() {
               </p>
 
               <div className="mt-8 flex flex-wrap items-center gap-3">
-                <Button asChild>
-                  <a href={LATEST_RELEASE} target="_blank" rel="noreferrer noopener">
-                    Download
-                  </a>
-                </Button>
+                <DownloadButton>Download</DownloadButton>
                 <Button asChild variant="ghost">
                   <a href={REPO} target="_blank" rel="noreferrer noopener">
                     <GithubMark className="size-4" />
@@ -226,7 +220,7 @@ export default function Page() {
               </ul>
             </div>
 
-            <BlurFade delay={0.1}>
+            <BlurFade>
               <Image
                 src="/icon.svg"
                 width={256}
@@ -263,12 +257,12 @@ export default function Page() {
           </Heading>
 
           <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {PROTECTS.map((item, index) => (
+            {PROTECTS.map((item) => (
               <li key={item.title}>
-                <BlurFade delay={(index % 3) * 0.05} className="h-full">
+                <BlurFade className="h-full">
                   <Card className="h-full px-6 py-6">
                     <h3 className="text-lg leading-snug font-bold">{item.title}</h3>
-                    <p className="text-dim mt-2 text-[0.9375rem] leading-relaxed">
+                    <p className="text-dim mt-2 text-body-sm leading-relaxed">
                       {item.body}
                     </p>
                   </Card>
@@ -282,12 +276,12 @@ export default function Page() {
               <h3 className="text-lg font-bold">What it does not protect against</h3>
               <ul className="divide-line mt-3 divide-y">
                 {WONT.map((item) => (
-                  <li key={item} className="py-3 text-[0.9375rem] leading-relaxed">
+                  <li key={item} className="py-3 text-body-sm leading-relaxed">
                     {item}
                   </li>
                 ))}
               </ul>
-              <p className="text-dim mt-3 text-[0.9375rem] leading-relaxed">
+              <p className="text-dim mt-3 text-body-sm leading-relaxed">
                 The full list is in SECURITY.md in the repository.
               </p>
             </div>
@@ -301,16 +295,16 @@ export default function Page() {
           </Heading>
 
           <ol className="mt-10 grid gap-4 md:grid-cols-3">
-            {KEYS.map((item, index) => (
+            {KEYS.map((item) => (
               <li key={item.step}>
-                <BlurFade delay={index * 0.05} className="h-full">
+                <BlurFade className="h-full">
                   <Card className="h-full px-6 py-6">
-                    <span className="bg-primary text-primary-foreground grid size-9 place-items-center rounded-full text-[0.9375rem] font-black">
+                    <span className="bg-primary text-primary-foreground grid size-9 place-items-center rounded-full text-body-sm font-black">
                       {item.step}
                     </span>
                     <div>
                       <h3 className="text-lg leading-snug font-bold">{item.title}</h3>
-                      <p className="text-dim mt-2 text-[0.9375rem] leading-relaxed">
+                      <p className="text-dim mt-2 text-body-sm leading-relaxed">
                         {item.body}
                       </p>
                     </div>
@@ -321,7 +315,7 @@ export default function Page() {
           </ol>
 
           <BlurFade>
-            <p className="text-dim mt-6 max-w-[76ch] text-[0.9375rem] leading-relaxed">
+            <p className="text-dim mt-6 max-w-[76ch] text-body-sm leading-relaxed">
               Wrong passwords at the prompt wait 1 second, doubling to 30, and 10 in a
               row lock the vault for 15 minutes. That stops someone at the keyboard.
               Against a copied file only the password&apos;s strength and
@@ -330,13 +324,14 @@ export default function Page() {
           </BlurFade>
         </section>
 
-        <section id="post-quantum" className={SECTION}>
+        <section id="quantum" className={SECTION}>
           <Heading
-            eyebrow="Post-quantum"
+            eyebrow="Quantum computers"
             title="Where it matters, and why the vault stays symmetric."
           >
-            This is not a claim that anything is quantum-proof. It states where quantum
-            computers change the picture.
+            Quantum computers change two things here: AES-256 keeps about 128-bit
+            strength under Grover&apos;s algorithm, and release signatures add
+            ML-DSA-87.
           </Heading>
 
           <div className="mt-10 grid gap-4 md:grid-cols-2">
@@ -345,24 +340,25 @@ export default function Page() {
                 <h3 className="text-lg leading-snug font-bold">
                   The vault: symmetric, 256-bit keys
                 </h3>
-                <p className="text-dim mt-2 text-[0.9375rem] leading-relaxed">
+                <p className="text-dim mt-2 text-body-sm leading-relaxed">
                   A quantum computer running Grover&apos;s algorithm weakens a 256-bit
-                  key to about 128-bit strength, which is not breakable. Nothing leaves
-                  the computer through public-key encryption: there is no sync, sharing
-                  or key exchange. So there is nothing for someone to record today and
-                  decrypt later. A backup you copy to a cloud folder is protected by
-                  your password&apos;s strength, not by any public-key scheme. The
-                  algorithms are from NSA&apos;s CNSA 2.0 suite (AES-256, SHA-512,
-                  ML-DSA-87); the code is not a FIPS 140-3 validated module.
+                  key to about 128-bit strength, which is not practically breakable by
+                  any known attack. Nothing leaves the computer through public-key
+                  encryption: there is no sync, sharing or key exchange. So there is
+                  nothing for someone to record today and decrypt later. A backup you
+                  copy to a cloud folder is protected by your password&apos;s strength,
+                  not by any public-key scheme. The algorithms are from NSA&apos;s CNSA
+                  2.0 suite (AES-256, SHA-512, ML-DSA-87); the code is not a FIPS 140-3
+                  validated module.
                 </p>
               </Card>
             </BlurFade>
-            <BlurFade delay={0.05} className="h-full">
+            <BlurFade className="h-full">
               <Card className="h-full px-6 py-6">
                 <h3 className="text-lg leading-snug font-bold">
                   Release signing: Ed25519 and ML-DSA-87
                 </h3>
-                <p className="text-dim mt-2 text-[0.9375rem] leading-relaxed">
+                <p className="text-dim mt-2 text-body-sm leading-relaxed">
                   The one public-key operation is signing releases. Each release&apos;s
                   SHA512SUMS.txt is signed with both Ed25519 and ML-DSA-87 (FIPS 204),
                   and both must verify. Ed25519 holds if the young ML-DSA code has a
@@ -382,12 +378,12 @@ export default function Page() {
           </Heading>
 
           <ul className="mt-10 grid gap-4 md:grid-cols-3">
-            {PLATFORMS.map((item, index) => (
+            {PLATFORMS.map((item) => (
               <li key={item.name}>
-                <BlurFade delay={index * 0.05} className="h-full">
+                <BlurFade className="h-full">
                   <Card className="h-full px-6 py-6">
                     <h3 className="text-lg leading-snug font-bold">{item.name}</h3>
-                    <p className="text-dim mt-2 text-[0.9375rem] leading-relaxed">
+                    <p className="text-dim mt-2 text-body-sm leading-relaxed">
                       {item.file}
                     </p>
                   </Card>
@@ -398,12 +394,10 @@ export default function Page() {
 
           <BlurFade>
             <div className="mt-10 flex flex-wrap items-center gap-3">
-              <Button asChild>
-                <a href={LATEST_RELEASE} target="_blank" rel="noreferrer noopener">
-                  Download the latest release
-                  <ArrowRight aria-hidden className="size-4" />
-                </a>
-              </Button>
+              <DownloadButton>
+                Download the latest release
+                <ArrowRight aria-hidden className="size-4" />
+              </DownloadButton>
             </div>
           </BlurFade>
         </section>
@@ -420,10 +414,10 @@ export default function Page() {
                 <ol className="divide-line divide-y">
                   {VERIFY_STEPS.map((step, index) => (
                     <li key={step} className="flex gap-3 py-3 first:pt-0 last:pb-0">
-                      <span className="text-saffron-ink w-4 shrink-0 text-[0.9375rem] font-black">
+                      <span className="text-saffron-ink w-4 shrink-0 text-body-sm font-black">
                         {index + 1}
                       </span>
-                      <span className="text-dim text-[0.9375rem] leading-relaxed">
+                      <span className="text-dim text-body-sm leading-relaxed">
                         {step}
                       </span>
                     </li>
@@ -431,7 +425,7 @@ export default function Page() {
                 </ol>
               </Card>
             </BlurFade>
-            <BlurFade delay={0.05} className="h-full">
+            <BlurFade className="h-full">
               <CodeBlock
                 title="Check a download"
                 code={VERIFY}
@@ -445,12 +439,12 @@ export default function Page() {
           <Heading eyebrow="FAQ" title="Questions people ask." />
 
           <ul className="mt-10 grid gap-4 md:grid-cols-2">
-            {FAQ.map((item, index) => (
+            {FAQ.map((item) => (
               <li key={item.q}>
-                <BlurFade delay={(index % 2) * 0.05} className="h-full">
+                <BlurFade className="h-full">
                   <Card className="h-full px-6 py-6">
                     <h3 className="text-lg leading-snug font-bold">{item.q}</h3>
-                    <p className="text-dim mt-2 text-[0.9375rem] leading-relaxed">
+                    <p className="text-dim mt-2 text-body-sm leading-relaxed">
                       {item.a}
                     </p>
                   </Card>

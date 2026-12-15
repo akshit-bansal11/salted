@@ -1,13 +1,15 @@
 import { Menu } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { DownloadButton } from "@/components/download-button";
 import { GithubMark } from "@/components/icons/github";
+import { MobileMenu } from "@/components/mobile-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
-import { LANDING_LINKS, LATEST_RELEASE, REPO } from "@/lib/nav";
+import { LANDING_LINKS, LATEST_RELEASE, RELEASE_NOTE, RELEASED, REPO } from "@/lib/nav";
 
 const MENU_LINK =
-  "text-foreground hover:bg-faint flex min-h-11 items-center rounded-xl px-3 text-[0.9375rem]";
+  "text-foreground hover:bg-faint flex min-h-11 items-center rounded-xl px-3 text-body-sm";
 
 function MenuLink({
   href,
@@ -34,10 +36,9 @@ function MenuLink({
 }
 
 /**
- * Sticky header. The narrow-screen menu stays a plain <details>: no state, no portal,
- * no JavaScript, and it closes itself when a link inside it is followed. Below `sm`
- * its summary is an icon alone, so the header fits a 360px screen with the theme
- * toggle in it.
+ * Sticky header. The narrow-screen menu is a native <details> (MobileMenu closes it on a
+ * link click or Escape). Below `sm` its summary is an icon alone, so the header fits a
+ * 360px screen with the theme toggle in it.
  */
 export function SiteHeader() {
   return (
@@ -68,7 +69,7 @@ export function SiteHeader() {
               <a
                 key={link.href}
                 href={link.href}
-                className="text-dim hover:text-foreground flex min-h-11 items-center rounded-full px-3 text-[0.9375rem] font-bold transition-colors"
+                className="text-dim hover:text-foreground flex min-h-11 items-center rounded-full px-3 text-body-sm font-bold transition-colors"
               >
                 {link.label}
               </a>
@@ -84,43 +85,49 @@ export function SiteHeader() {
 
           <ThemeToggle />
 
-          <Button asChild size="sm" className="hidden lg:inline-flex">
-            <a href={LATEST_RELEASE} target="_blank" rel="noreferrer noopener">
-              Download
-            </a>
-          </Button>
+          <DownloadButton size="sm" className="hidden lg:inline-flex">
+            Download
+          </DownloadButton>
 
-          <details className="relative xl:hidden">
-            <summary className="bg-faint text-foreground grid h-11 min-w-11 cursor-pointer list-none place-items-center rounded-full px-3 text-[0.9375rem] font-bold sm:px-4 [&::-webkit-details-marker]:hidden">
+          <MobileMenu>
+            <summary className="bg-faint text-foreground grid h-11 min-w-11 cursor-pointer list-none place-items-center rounded-full px-3 text-body-sm font-bold sm:px-4 [&::-webkit-details-marker]:hidden">
               <span className="flex items-center gap-1.5">
                 <Menu aria-hidden className="size-4" />
                 <span className="sr-only sm:not-sr-only">Menu</span>
               </span>
             </summary>
             <div className="bg-card shadow-lift absolute right-0 mt-2 max-h-[75vh] w-[min(20rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl p-2">
-              <div className="mb-2">
-                <p className="label px-3 pt-2 pb-1">This page</p>
-                <ul>
-                  {LANDING_LINKS.map((link) => (
-                    <MenuLink key={link.href} href={link.href}>
-                      {link.label}
+              <nav aria-label="Menu">
+                <div className="mb-2">
+                  <p className="label px-3 pt-2 pb-1">This page</p>
+                  <ul>
+                    {LANDING_LINKS.map((link) => (
+                      <MenuLink key={link.href} href={link.href}>
+                        {link.label}
+                      </MenuLink>
+                    ))}
+                  </ul>
+                </div>
+                <div>
+                  <p className="label px-3 pt-2 pb-1">Elsewhere</p>
+                  <ul>
+                    <MenuLink href={REPO} external>
+                      GitHub
                     </MenuLink>
-                  ))}
-                </ul>
-              </div>
-              <div>
-                <p className="label px-3 pt-2 pb-1">Elsewhere</p>
-                <ul>
-                  <MenuLink href={REPO} external>
-                    GitHub
-                  </MenuLink>
-                  <MenuLink href={LATEST_RELEASE} external>
-                    Download
-                  </MenuLink>
-                </ul>
-              </div>
+                    {RELEASED ? (
+                      <MenuLink href={LATEST_RELEASE} external>
+                        Download
+                      </MenuLink>
+                    ) : (
+                      <li>
+                        <span className={`${MENU_LINK} text-dim`}>{RELEASE_NOTE}</span>
+                      </li>
+                    )}
+                  </ul>
+                </div>
+              </nav>
             </div>
-          </details>
+          </MobileMenu>
         </div>
       </header>
     </>
