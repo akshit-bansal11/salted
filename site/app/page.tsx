@@ -206,10 +206,7 @@ export default function Page() {
                 </Button>
               </div>
 
-              <ul
-                aria-label="Salted in short"
-                className="mt-8 flex flex-wrap gap-2"
-              >
+              <ul aria-label="Salted in short" className="mt-8 flex flex-wrap gap-2">
                 {["No account", "No cloud", "No telemetry", "MIT licensed"].map(
                   (item) => (
                     <li key={item}>

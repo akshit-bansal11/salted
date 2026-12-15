@@ -20,12 +20,9 @@ export function CodeBlock({
         <span className="truncate text-caption font-bold">{title}</span>
         <CopyButton text={code} label={title} />
       </figcaption>
-      <pre
-        tabIndex={0}
-        role="region"
-        aria-label={title}
-        className="overflow-x-auto p-4 font-mono text-caption leading-relaxed"
-      >
+      {/* Long lines wrap rather than scroll: a scroll box would need keyboard
+          focus, and tabIndex on a non-interactive element fails the a11y lint. */}
+      <pre className="p-4 font-mono text-caption leading-relaxed break-words whitespace-pre-wrap">
         <code>{code}</code>
       </pre>
       {caption ? (
