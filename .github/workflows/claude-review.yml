@@ -45,13 +45,9 @@ concurrency:
   group: claude-review-${{ github.event.pull_request.number || inputs.pr }}
   cancel-in-progress: ${{ !contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || github.event.label.name == 'review-skipped' }}
 
-# Read-only on code: nothing here pushes. Actions read is for the failed jobs' logs.
+# Read-only on code: nothing here pushes. Each job asks for what it needs; only claude-review posts.
 permissions:
   contents: read
-  pull-requests: write
-  issues: write
-  actions: read
-  checks: read
 
 jobs:
   # Decides what to do, fetches the PR's text, waits for CI and splits the change into parts. No AI in this job.
@@ -60,6 +56,13 @@ jobs:
     # Off until the repository has a CLAUDE_CODE_OAUTH_TOKEN secret and the variable CLAUDE_ENABLED=true.
     if: vars.CLAUDE_ENABLED == 'true'
     runs-on: ubuntu-latest
+    # Actions read is for the failed jobs' logs.
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      actions: read
+      checks: read
     timeout-minutes: 70
     outputs:
       mode: ${{ steps.pr.outputs.mode }}
@@ -237,6 +240,12 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.mode == 'review'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      actions: read
+      checks: read
     timeout-minutes: 75
     strategy:
       fail-fast: false
@@ -298,7 +307,7 @@ jobs:
 
       - name: Claude reviews and suggests fixes
         id: claude
-        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # GITHUB_TOKEN, not the Claude app's token: the action revokes the app's token when it ends, and nothing
@@ -377,6 +386,12 @@ jobs:
     needs: [prepare, review]
     if: always() && vars.CLAUDE_ENABLED == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      actions: read
+      checks: read
     timeout-minutes: 15
     steps:
       - name: Fail when the review could not start

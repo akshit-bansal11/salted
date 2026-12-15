@@ -517,7 +517,9 @@ mod imp {
         if renamed == 0 {
             return Err(step("rename the original file")(io::Error::last_os_error()));
         }
-        let delete = FILE_DISPOSITION_INFO { DeleteFile: true };
+        let delete = FILE_DISPOSITION_INFO {
+            DeleteFile: true.into(),
+        };
         let size = mem::size_of::<FILE_DISPOSITION_INFO>() as u32;
         // SAFETY: an open handle with DELETE access, and the struct for this class.
         let marked = unsafe {
