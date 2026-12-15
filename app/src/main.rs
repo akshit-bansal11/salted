@@ -231,12 +231,13 @@ fn bounded(master: &str) -> Result<(), Failure> {
 /// Asks for the master password again before anything that adds a way in,
 /// takes a copy away, or cannot be undone. Only while unlocked; the state
 /// lock is released before Argon2 runs, so a lock on sleep or screen lock
-/// (`lock_now`) never waits for it.
+/// (`lock_now`) never waits for it. The session is refreshed first, so a
+/// vault swapped on disk is `Stale`, never checked as if it were this one.
 fn verified(state: &AppState, master: &str) -> Result<(), Failure> {
     bounded(master)?;
     let store = {
         let mut inner = state.lock();
-        inner.session()?;
+        inner.session()?.refresh()?;
         inner.store()?.clone()
     };
     Ok(store.verify_master(master)?)
