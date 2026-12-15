@@ -34,6 +34,8 @@ const LINKED: &str = concat!(
     "The original file has other hard links; ",
     "overwriting it would change them too, so Salted left it alone."
 );
+const NOT_DELETED: &str =
+    "The original was overwritten and emptied but not deleted: delete the empty file yourself.";
 /// Bytes of noise written per call.
 const CHUNK: u64 = 64 * 1024;
 
@@ -133,7 +135,8 @@ fn shred_file(
     file.set_len(0).map_err(step("empty the original file"))?;
     file.sync_all()
         .map_err(step("write the emptied file to disk"))?;
-    let removed = imp::remove(path, &folder, &file);
+    let removed = imp::remove(path, &folder, &file)
+        .map_err(|err| Error::Emptied(format!("{NOT_DELETED} {err}")));
     // The file closes (on Windows: is deleted) while its folder is still
     // held, so the folder cannot move before the delete lands.
     drop(file);
@@ -739,5 +742,25 @@ mod tests {
 
         assert!(refused.is_err());
         assert_eq!(fs::read(real.join("secret.txt")).unwrap(), MARKER);
+    }
+
+    /// A delete that fails once the file is emptied (here another file was
+    /// put at its path) says so, as `Emptied`, not as a retryable error.
+    #[cfg(unix)]
+    #[test]
+    fn a_delete_that_fails_after_emptying_is_reported_as_emptied() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = file_with(dir.path(), MARKER);
+        let moved = dir.path().join("moved.txt");
+        let (_, stamp) = read_text_file(&path).unwrap();
+
+        let failed = shred_file(&path, &stamp, |_| {
+            fs::rename(&path, &moved)?;
+            fs::write(&path, b"another file")
+        });
+
+        assert!(matches!(failed, Err(Error::Emptied(_))));
+        assert_eq!(fs::read(&moved).unwrap(), b"");
+        assert_eq!(fs::read(&path).unwrap(), b"another file");
     }
 }

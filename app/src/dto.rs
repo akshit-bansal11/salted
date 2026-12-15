@@ -225,6 +225,7 @@ impl From<Error> for Failure {
             Error::TooLarge(_) => "too-large",
             Error::Corrupt(_) => "corrupt",
             Error::Unsupported(_) => "unsupported",
+            Error::Emptied(_) => "io",
             Error::BadSignature(_) => "bad-signature",
             Error::NoReleaseKey => "no-release-key",
             Error::Io(_) => "io",
