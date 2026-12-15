@@ -109,7 +109,7 @@ impl Store {
     /// exists. A lockout and flag files left from a vault that is gone are
     /// cleared, and an orphaned `.bak` is kept aside (`NewVault::kept_backup`).
     pub fn create(&self, master: &str, recovery: bool) -> Result<NewVault> {
-        password::check_new("master", &nfc(master))?;
+        check_new_master(master)?;
         let (kek, salt) = password_key(master, KdfParams::DEFAULT)?;
         let body = Body::default();
         let (file, dek, issued) = seal_new(KdfParams::DEFAULT, &kek, salt, &body, recovery)?;
@@ -179,10 +179,13 @@ impl Store {
             let (kek, salt) = password_key(master, KdfParams::DEFAULT)?;
             let (fresh, dek, recovery_key) =
                 seal_new(KdfParams::DEFAULT, &kek, salt, &session.body, recovery)?;
-            write_slots(store, &fresh, History::Keep, &kek, recovery_key.as_ref())?;
-            if recovery && store.forget_backup().is_err() {
-                store.forget_backup_later();
-            }
+            // No `.bak` may keep opening with the retired recovery key.
+            let history = if recovery {
+                History::Forget
+            } else {
+                History::Keep
+            };
+            write_slots(store, &fresh, history, &kek, recovery_key.as_ref())?;
             session.kek = kek;
             session.dek = dek;
             Ok((session, recovery_key))
@@ -192,7 +195,7 @@ impl Store {
     /// Opens the vault with its recovery key and sets a new master password.
     /// Returns a new recovery key; the one used stops working.
     pub fn recover(&self, recovery_key: &str, new_master: &str) -> Result<(Session, IssuedKey)> {
-        password::check_new("master", &nfc(new_master))?;
+        check_new_master(new_master)?;
         let secret = crypto::parse_recovery_key(recovery_key).ok_or(Error::BadRecoveryKey)?;
         self.locked(|store| {
             lockout::check(store.dir())?;
@@ -254,6 +257,24 @@ impl Store {
         })
     }
 
+    /// Asks for the master password again, before an action that takes a
+    /// copy away or cannot be undone. A wrong one counts toward the lockout.
+    /// Needs no session: the caller checks that one is open, and need not
+    /// hold its own state while Argon2 runs.
+    pub fn verify_master(&self, master: &str) -> Result<()> {
+        self.locked(|store| {
+            lockout::check(store.dir())?;
+            let file = store.read()?;
+            let slot = file
+                .slot(SlotKind::Password)
+                .ok_or_else(|| corrupt("The vault has no password slot."))?;
+            if open_password_slot(&file, slot, master)?.is_none() {
+                return Err(lockout::fail(store.dir()));
+            }
+            lockout::clear(store.dir())
+        })
+    }
+
     /// Opens `file` with the master password. The second value is the NFC
     /// form's key when only the raw bytes opened it (a vault made before
     /// normalization), for the caller to rewrap the password slot under.
@@ -283,6 +304,13 @@ impl Store {
 fn nfc(master: &str) -> Zeroizing<String> {
     let normalizer = ComposingNormalizerBorrowed::new_nfc();
     Zeroizing::new(normalizer.normalize(master).into_owned())
+}
+
+/// Checks a new master password against the policy in the NFC form the key
+/// is derived from, so the form's live check and the save agree on its
+/// length in characters.
+pub fn check_new_master(master: &str) -> Result<()> {
+    password::check_new("master", &nfc(master))
 }
 
 /// What a master password opened in a password slot.
@@ -552,7 +580,7 @@ impl Session {
     /// default cost. Other windows go `Stale`. When the vault has a recovery
     /// key, returns its replacement: the old one opens only older copies.
     pub fn change_master(&mut self, new_master: &str) -> Result<Option<IssuedKey>> {
-        password::check_new("master", &nfc(new_master))?;
+        check_new_master(new_master)?;
         let store = self.store.clone();
         store.locked(|store| {
             let file = store.read()?;
@@ -601,22 +629,6 @@ impl Session {
         self.store
             .locked(Store::read)
             .is_ok_and(|file| file.slot(SlotKind::Recovery).is_some())
-    }
-
-    /// Asks for the master password again, before an action that takes a
-    /// copy away or cannot be undone. A wrong one counts toward the lockout.
-    pub fn verify_master(&self, master: &str) -> Result<()> {
-        self.store.locked(|store| {
-            lockout::check(store.dir())?;
-            let file = store.read()?;
-            let slot = file
-                .slot(SlotKind::Password)
-                .ok_or_else(|| corrupt("The vault has no password slot."))?;
-            if open_password_slot(&file, slot, master)?.is_none() {
-                return Err(lockout::fail(store.dir()));
-            }
-            lockout::clear(store.dir())
-        })
     }
 
     /// Writes a backup to `dest`: the vault file as it is, still encrypted,
@@ -974,6 +986,12 @@ mod tests {
                 ..
             })
         ));
+        let Err(Error::WrongPassword { wait, .. }) = wrong else {
+            unreachable!("checked just above");
+        };
+        // Even the right password waits out the backoff.
+        assert!(matches!(store.unlock(MASTER), Err(Error::LockedOut { .. })));
+        std::thread::sleep(wait);
         assert!(store.unlock(MASTER).is_ok());
     }
 
@@ -986,9 +1004,42 @@ mod tests {
         let (_dir, store) = store();
         store.create(ACCENT_NFC, false).unwrap();
 
-        let session = store.unlock(ACCENT_NFD).unwrap().0;
+        assert!(store.unlock(ACCENT_NFD).is_ok());
+        assert!(store.verify_master(ACCENT_NFD).is_ok());
+    }
 
-        assert!(session.verify_master(ACCENT_NFD).is_ok());
+    /// 1,200 characters as typed (decomposed accents), 600 in NFC: within
+    /// the 1,024 limit in the form the key is derived from, so the live
+    /// check and the save agree.
+    #[test]
+    fn a_new_master_is_checked_in_the_form_its_key_comes_from() {
+        let nfd = "e\u{301}a\u{301}".repeat(300);
+        assert!(nfd.chars().count() > 1024);
+
+        assert!(check_new_master(&nfd).is_ok());
+        assert!(password::check_new("master", &nfd).is_err());
+        // And a vault made with it opens with it, as typed.
+        let (_dir, store) = store();
+        store.create(&nfd, false).unwrap();
+        assert!(store.unlock(&nfd).is_ok());
+    }
+
+    /// The re-ask needs no session: another `Store` on the same folder
+    /// checks the password, and a wrong one counts toward the lockout.
+    #[test]
+    fn the_master_password_is_verified_without_a_session() {
+        let (dir, store) = store();
+        store.create(MASTER, false).unwrap();
+        let other = Store::at(dir.path());
+
+        assert!(other.verify_master(MASTER).is_ok());
+        assert!(matches!(
+            other.verify_master(OTHER),
+            Err(Error::WrongPassword {
+                attempts_left: 9,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -1199,10 +1250,11 @@ mod tests {
             fs::read(dir.path().join("vault.salted.bak")).unwrap(),
             fs::read(store.vault_path()).unwrap()
         );
-        assert!(matches!(
-            store.recover(&old_key, OTHER),
-            Err(Error::WrongPassword { .. })
-        ));
+        let Err(Error::WrongPassword { wait, .. }) = store.recover(&old_key, OTHER) else {
+            panic!("the retired recovery key was not refused");
+        };
+        // The next attempt is taken once the backoff is over.
+        std::thread::sleep(wait);
         // The new key opens the upgraded vault.
         let (session, _) = store.recover(&new_key, OTHER).unwrap();
         // Recovery issued another key: unconfirmed until it is typed back.
@@ -1454,10 +1506,10 @@ mod tests {
         let second = store.recover(&first, OTHER).unwrap().1.key;
 
         assert!(store.unlock(OTHER).is_ok());
-        assert!(matches!(
-            store.recover(&first, MASTER),
-            Err(Error::WrongPassword { .. })
-        ));
+        let Err(Error::WrongPassword { wait, .. }) = store.recover(&first, MASTER) else {
+            panic!("the used recovery key was not refused");
+        };
+        std::thread::sleep(wait);
         assert!(store.recover(&second, MASTER).is_ok());
     }
 
@@ -1659,21 +1711,20 @@ mod tests {
     }
 
     /// A write that fails after `apply` changed the body (here: a folder
-    /// where the `.bak` copy goes) leaves the session serving what is saved.
+    /// where a deletion's forget flag goes) leaves the session serving what
+    /// is saved.
     #[test]
     fn a_failed_save_does_not_change_what_the_session_serves() {
         let (dir, store) = store();
         let mut session = store.create(MASTER, false).unwrap().session;
         session.put("web", "A", "saved").unwrap();
-        let bak = dir.path().join("vault.salted.bak");
-        fs::remove_file(&bak).unwrap();
-        fs::create_dir(&bak).unwrap();
+        fs::create_dir(dir.path().join("vault.salted.bak-pending-delete")).unwrap();
 
-        assert!(session.put("web", "A", "unsaved").is_err());
-        assert!(session.put("web", "B", "unsaved").is_err());
+        assert!(session.delete_key("web", "A").is_err());
+        assert!(session.delete_project("web").is_err());
+        assert!(session.truncate().is_err());
 
         assert_eq!(session.get("web", "A").unwrap().value, "saved");
-        assert!(session.get("web", "B").is_err());
         assert_eq!(session.entries().len(), 1);
     }
 
@@ -1729,6 +1780,28 @@ mod tests {
         assert!(other.recovery_unconfirmed());
         assert!(other.confirm_recovery(&issued.token).unwrap());
         assert!(!other.recovery_unconfirmed());
+    }
+
+    /// A write of a newly issued recovery key that fails (here: a folder
+    /// where the vault goes, so the rename fails) puts the flag back as it
+    /// was: the previous key's token, or no flag at all.
+    #[test]
+    fn a_failed_write_of_an_issued_key_puts_the_previous_flag_back() {
+        let (_dir, store) = store();
+        fs::create_dir(store.vault_path()).unwrap();
+        let (kek, salt) = password_key(MASTER, KdfParams::DEFAULT).unwrap();
+        let (file, _, issued) =
+            seal_new(KdfParams::DEFAULT, &kek, salt, &Body::default(), true).unwrap();
+        let issued = issued.unwrap();
+        let write = |store: &Store| write_slots(store, &file, History::Keep, &kek, Some(&issued));
+
+        store.mark_recovery_unconfirmed("older").unwrap();
+        assert!(store.locked(write).is_err());
+        assert_eq!(store.unconfirmed_token().as_deref(), Some("older"));
+
+        store.drop_recovery_flag().unwrap();
+        assert!(store.locked(write).is_err());
+        assert!(!store.recovery_unconfirmed());
     }
 
     /// The token is the recovery slot's salt, in hex.

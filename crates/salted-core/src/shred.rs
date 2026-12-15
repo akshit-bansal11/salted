@@ -29,6 +29,7 @@ const NOT_THE_ONE: &str =
 const NOTE_GONE: &str =
     "The imported note is no longer in the vault, so Salted left the original alone.";
 const IS_LINK: &str = "The original is a link, so Salted left it alone.";
+const FOLDER_IS_LINK: &str = "The original's folder is a link, so Salted left the file alone.";
 const LINKED: &str = concat!(
     "The original file has other hard links; ",
     "overwriting it would change them too, so Salted left it alone."
@@ -103,10 +104,11 @@ impl Session {
 }
 
 /// Opens the file without following a link, checks it through that handle,
-/// overwrites it with OS-random bytes, syncs, empties it, syncs, renames it
-/// to a random name in its folder and deletes it, through the same handle
-/// on Windows and relative to the opened folder on Unix. Each failure
-/// names the step. `after_overwrite` lets a test see the overwrite.
+/// opens and checks its folder, overwrites the file with OS-random bytes,
+/// syncs, empties it, syncs, renames it to a random name in its folder and
+/// deletes it, through the same handle on Windows and relative to the
+/// opened folder on Unix. Each failure names the step. `after_overwrite`
+/// lets a test see the overwrite.
 fn shred_file(
     path: &Path,
     stamp: &FileStamp,
@@ -120,6 +122,9 @@ fn shred_file(
         }
     })?;
     let len = check_same(&file, stamp)?;
+    // Before anything is written: a folder the delete cannot go through
+    // (a link, say) fails while the file is still whole.
+    let folder = imp::open_folder(path, &file)?;
     let overwriting = step("overwrite the original file");
     overwrite(&mut file, len).map_err(&overwriting)?;
     after_overwrite(&mut file).map_err(&overwriting)?;
@@ -128,7 +133,20 @@ fn shred_file(
     file.set_len(0).map_err(step("empty the original file"))?;
     file.sync_all()
         .map_err(step("write the emptied file to disk"))?;
-    imp::remove(path, &file)
+    let removed = imp::remove(path, &folder, &file);
+    // The file closes (on Windows: is deleted) while its folder is still
+    // held, so the folder cannot move before the delete lands.
+    drop(file);
+    drop(folder);
+    removed
+}
+
+/// The folder `path` names its file in: `.` for a bare file name.
+fn folder_of(path: &Path) -> &Path {
+    match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    }
 }
 
 fn step(what: &'static str) -> impl Fn(io::Error) -> Error {
@@ -203,7 +221,7 @@ mod imp {
         path::Path,
     };
 
-    use super::{Kind, NOT_THE_ONE, random_name, step};
+    use super::{FOLDER_IS_LINK, Kind, NOT_THE_ONE, folder_of, random_name, step};
     use crate::{Error, Result};
 
     /// O_NOFOLLOW: a link fails to open (`is_link_error`). O_NONBLOCK: a
@@ -243,28 +261,45 @@ mod imp {
         Ok(file.metadata()?.nlink())
     }
 
-    /// Renames, then deletes, relative to the folder opened once, and only
-    /// while the entry is the open file: a folder or file swapped in
-    /// meanwhile is never the one deleted.
-    pub fn remove(path: &Path, file: &File) -> Result<()> {
-        let renaming = step("rename the original file");
-        let deleting = step("delete the original file");
-        let parent = match path.parent() {
-            Some(parent) if !parent.as_os_str().is_empty() => parent,
-            _ => Path::new("."),
-        };
-        let name = path
-            .file_name()
-            .ok_or_else(|| renaming(io::ErrorKind::InvalidInput.into()))?;
+    /// The file's name in its folder, for the `*at` calls.
+    fn name_of(path: &Path) -> io::Result<CString> {
+        let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+        c_name(name.as_bytes())
+    }
+
+    /// Opens the folder `path` names its file in, never through a link at
+    /// its last step, and checks that the entry there is the open `file`.
+    pub fn open_folder(path: &Path, file: &File) -> Result<File> {
+        let checking = step("open the original file's folder");
         let dir = OpenOptions::new()
             .read(true)
             .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
-            .open(parent)
-            .map_err(&renaming)?;
-        let old = c_name(name.as_bytes()).map_err(&renaming)?;
+            .open(folder_of(path))
+            .map_err(|err| {
+                if is_link_error(&err) {
+                    Error::Unsupported(FOLDER_IS_LINK)
+                } else {
+                    checking(err)
+                }
+            })?;
+        let name = name_of(path).map_err(&checking)?;
+        let held = stat_fd(file).map_err(&checking)?;
+        if !same(&stat_at(&dir, &name).map_err(&checking)?, &held) {
+            return Err(Error::Unsupported(NOT_THE_ONE));
+        }
+        Ok(dir)
+    }
+
+    /// Renames, then deletes, relative to `dir` (from `open_folder`), and
+    /// only while the entry is the open file: a folder or file swapped in
+    /// meanwhile is never the one deleted.
+    pub fn remove(path: &Path, dir: &File, file: &File) -> Result<()> {
+        let renaming = step("rename the original file");
+        let deleting = step("delete the original file");
+        let old = name_of(path).map_err(&renaming)?;
         let new = c_name(random_name().as_bytes()).map_err(&renaming)?;
         let held = stat_fd(file).map_err(&renaming)?;
-        if !same(&stat_at(&dir, &old).map_err(&renaming)?, &held) {
+        if !same(&stat_at(dir, &old).map_err(&renaming)?, &held) {
             return Err(Error::Unsupported(NOT_THE_ONE));
         }
         let fd = dir.as_raw_fd();
@@ -272,7 +307,7 @@ mod imp {
         if unsafe { libc::renameat(fd, old.as_ptr(), fd, new.as_ptr()) } != 0 {
             return Err(renaming(io::Error::last_os_error()));
         }
-        if !same(&stat_at(&dir, &new).map_err(&deleting)?, &held) {
+        if !same(&stat_at(dir, &new).map_err(&deleting)?, &held) {
             // Not the file checked: put it back as it was.
             // SAFETY: as above.
             unsafe { libc::renameat(fd, new.as_ptr(), fd, old.as_ptr()) };
@@ -334,15 +369,16 @@ mod imp {
         Storage::FileSystem::{
             BY_HANDLE_FILE_INFORMATION, DELETE, FILE_ATTRIBUTE_DIRECTORY,
             FILE_ATTRIBUTE_REPARSE_POINT, FILE_ATTRIBUTE_TAG_INFO, FILE_DISPOSITION_INFO,
-            FILE_FLAG_OPEN_REPARSE_POINT, FILE_RENAME_INFO, FileAttributeTagInfo,
+            FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES,
+            FILE_RENAME_INFO, FILE_SHARE_READ, FILE_SHARE_WRITE, FileAttributeTagInfo,
             FileDispositionInfo, FileRenameInfo, GetFileInformationByHandle,
             GetFileInformationByHandleEx, SetFileInformationByHandle,
         },
         System::SystemServices::{IO_REPARSE_TAG_MOUNT_POINT, IO_REPARSE_TAG_SYMLINK},
     };
 
-    use super::{Kind, random_name, step};
-    use crate::Result;
+    use super::{FOLDER_IS_LINK, Kind, NOT_THE_ONE, folder_of, random_name, step};
+    use crate::{Error, Result};
 
     /// For the shred: the link itself, never what it names, opened for
     /// reading, writing and deleting, and shared with no other handle
@@ -377,15 +413,23 @@ mod imp {
         Ok(info)
     }
 
-    /// Only symbolic links and junctions count as links: other reparse
-    /// points, such as OneDrive's, are regular files with data.
     pub fn kind(file: &File) -> io::Result<Kind> {
         let attributes = info(file)?.dwFileAttributes;
         if attributes & FILE_ATTRIBUTE_DIRECTORY != 0 {
             return Ok(Kind::Other);
         }
+        Ok(if is_link(file, attributes)? {
+            Kind::Link
+        } else {
+            Kind::Regular
+        })
+    }
+
+    /// Only symbolic links and junctions count as links: other reparse
+    /// points, such as OneDrive's, are regular files or folders with data.
+    fn is_link(file: &File, attributes: u32) -> io::Result<bool> {
         if attributes & FILE_ATTRIBUTE_REPARSE_POINT == 0 {
-            return Ok(Kind::Regular);
+            return Ok(false);
         }
         let mut tag = FILE_ATTRIBUTE_TAG_INFO {
             FileAttributes: 0,
@@ -400,10 +444,37 @@ mod imp {
         if filled == 0 {
             return Err(io::Error::last_os_error());
         }
-        Ok(match tag.ReparseTag {
-            IO_REPARSE_TAG_SYMLINK | IO_REPARSE_TAG_MOUNT_POINT => Kind::Link,
-            _ => Kind::Regular,
-        })
+        Ok(matches!(
+            tag.ReparseTag,
+            IO_REPARSE_TAG_SYMLINK | IO_REPARSE_TAG_MOUNT_POINT
+        ))
+    }
+
+    /// Opens the folder `path` names its file in, as itself if it is a link,
+    /// and refuses a link, or a folder on another volume than `file` (the
+    /// rename in `remove` could not land there). Held without delete
+    /// sharing, so the folder cannot be renamed or replaced until the
+    /// shred is done.
+    pub fn open_folder(path: &Path, file: &File) -> Result<File> {
+        let checking = step("open the original file's folder");
+        let dir = OpenOptions::new()
+            .access_mode(FILE_READ_ATTRIBUTES)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(folder_of(path))
+            .map_err(&checking)?;
+        let attributes = info(&dir).map_err(&checking)?.dwFileAttributes;
+        if attributes & FILE_ATTRIBUTE_DIRECTORY == 0 {
+            return Err(Error::Unsupported(NOT_THE_ONE));
+        }
+        if is_link(&dir, attributes).map_err(&checking)? {
+            return Err(Error::Unsupported(FOLDER_IS_LINK));
+        }
+        let volume = |handle: &File| identity(handle).map(|(volume, _)| volume);
+        if volume(&dir).map_err(&checking)? != volume(file).map_err(&checking)? {
+            return Err(Error::Unsupported(NOT_THE_ONE));
+        }
+        Ok(dir)
     }
 
     pub fn identity(file: &File) -> io::Result<(u64, u64)> {
@@ -418,19 +489,16 @@ mod imp {
 
     /// Renames, then marks for deletion, through the open handle: whatever
     /// the path names by now, only the file checked is touched. It goes
-    /// when the handle closes, and no other handle shares it.
-    pub fn remove(path: &Path, file: &File) -> Result<()> {
+    /// when the handle closes, and no other handle shares it. `_folder`
+    /// (from `open_folder`) is held, without delete sharing, so the folder
+    /// cannot move; the caller keeps it open until `file` has closed.
+    pub fn remove(path: &Path, _folder: &File, file: &File) -> Result<()> {
         let handle = file.as_raw_handle();
         // kernel32 resolves a bare name against the current directory, not the
-        // file's folder (it fails with ERROR_NOT_SAME_DEVICE when that is on
-        // another drive), so name the target in full, beside the original.
-        // The rename still moves only the file this handle holds.
-        let target = path
-            .parent()
-            .ok_or_else(|| {
-                step("rename the original file")(io::Error::from(io::ErrorKind::InvalidInput))
-            })?
-            .join(random_name());
+        // file's folder, and refuses a RootDirectory for this call (error 87),
+        // so name the target in full, beside the original. The rename still
+        // moves only the file this handle holds.
+        let target = folder_of(path).join(random_name());
         let name: Vec<u16> = OsStr::new(&target).encode_wide().collect();
         let header = mem::offset_of!(FILE_RENAME_INFO, FileName);
         let size = header + 2 * name.len() + 2;
@@ -439,7 +507,7 @@ mod imp {
         let mut buffer = vec![0u64; size.div_ceil(8)];
         let rename = buffer.as_mut_ptr().cast::<FILE_RENAME_INFO>();
         // SAFETY: the buffer is aligned, zeroed and holds the header, the
-        // name and its NUL; a bare name renames within the same folder.
+        // name and its NUL.
         let renamed = unsafe {
             (*rename).FileNameLength = (2 * name.len()) as u32;
             let at = buffer.as_mut_ptr().cast::<u8>().add(header).cast::<u16>();
@@ -660,5 +728,25 @@ mod tests {
             Err(Error::Unsupported(NOT_REGULAR))
         ));
         assert_eq!(fs::read(&real).unwrap(), MARKER);
+    }
+
+    /// The folder is opened and checked before the overwrite: a folder that
+    /// is a link fails the shred while the file is still whole.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_reached_through_a_linked_folder_is_left_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("real");
+        fs::create_dir(&real).unwrap();
+        file_with(&real, MARKER);
+        let alias = dir.path().join("alias");
+        std::os::unix::fs::symlink(&real, &alias).unwrap();
+        let through_link = alias.join("secret.txt");
+        let (_, stamp) = read_text_file(&through_link).unwrap();
+
+        let refused = shred(&through_link, &stamp);
+
+        assert!(refused.is_err());
+        assert_eq!(fs::read(real.join("secret.txt")).unwrap(), MARKER);
     }
 }

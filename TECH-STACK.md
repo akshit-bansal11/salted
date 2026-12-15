@@ -27,7 +27,7 @@ Every crate, its licence, audit status and rejected alternatives: `docs/DESIGN.m
 | Wiping | zeroize | 1.9.2 |
 | Serialisation | serde, serde_json | 1.0.230, 1.0.157 |
 | Clipboard (Linux, BSD) | arboard | 3.7.0 |
-| Clipboard (macOS) | objc2-app-kit, objc2-foundation (already linked by Tauri) | 0.3.2 |
+| Clipboard (macOS) | objc2, objc2-app-kit, objc2-foundation (already linked by Tauri) | 0.6.5, 0.3.2, 0.3.2 |
 | Core dumps off (macOS, Linux) | libc (already linked by Tauri) | 0.2.191 |
 | Windows API | windows-sys | 0.101.0 |
 | Dialogs (macOS, Linux) | rfd | 0.18.0 |

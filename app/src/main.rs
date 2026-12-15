@@ -10,8 +10,9 @@
 //!
 //! Lock order: the state lock (`AppState`) may be held while a session
 //! operation takes the vault's file lock, never the other way round. Work
-//! that needs only the store (create, unlock, recover, restore) runs without
-//! the state lock, so a slow unlock in another window stalls nothing here.
+//! that needs only the store (create, unlock, recover, restore, the master
+//! password re-ask) runs without the state lock, so a slow unlock in another
+//! window stalls nothing here.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -32,7 +33,7 @@ use std::{
 use dto::{Created, Failure, Generated, Imported, Issued, NoteText, Opened, Snapshot, Status};
 use file_dialog::Purpose;
 use salted_core::{
-    ChangeKind, Charsets, Error, FileStamp, MAX_TITLE_CHARS, Session, Store, check_new_password,
+    ChangeKind, Charsets, Error, FileStamp, MAX_TITLE_CHARS, Session, Store, check_new_master,
     clipboard, generate_password, read_text_file, release,
 };
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow};
@@ -50,6 +51,11 @@ const BACKUP_NAME: &str = "salted-backup.salted";
 const MAX_DOWNLOAD_BYTES: u64 = 1024 * 1024 * 1024;
 /// `SHA512SUMS.txt` and its signature are a few KiB.
 const MAX_SUMS_BYTES: u64 = 1024 * 1024;
+/// The most `copy_text` copies: far past any password or key, and a cap on
+/// what the page can make this side encode and hold.
+const MAX_COPY_BYTES: usize = 64 * 1024;
+/// The most `bounded` lets through: far past 1,024 characters in any form.
+const MAX_MASTER_BYTES: usize = 16 * 1024;
 const SUMS: &str = "SHA512SUMS.txt";
 const SUMS_SIG: &str = "SHA512SUMS.txt.sig";
 const NOTHING_TO_SHRED: &str = "Nothing to delete: the imported file is no longer remembered.";
@@ -223,10 +229,35 @@ async fn blocking<T: Send + 'static>(
         .map_err(|err| Failure::io(err.to_string()))?
 }
 
+/// Refuses a master password of absurd size before any work: no NFC pass or
+/// Argon2 run on whatever the page sends. Loose on purpose: a password set
+/// within the 1,024-character rule (counted in NFC by `check_new_master`)
+/// may be longer as typed, and must still open its vault.
+fn bounded(master: &str) -> Result<(), Failure> {
+    if master.len() > MAX_MASTER_BYTES {
+        return Err(Failure::new(
+            "too-large",
+            format!(
+                "A master password is at most {} KiB.",
+                MAX_MASTER_BYTES / 1024
+            ),
+        ));
+    }
+    Ok(())
+}
+
 /// Asks for the master password again before anything that adds a way in,
-/// takes a copy away, or cannot be undone.
+/// takes a copy away, or cannot be undone. Only while unlocked; the state
+/// lock is released before Argon2 runs, so a lock on sleep or screen lock
+/// (`lock_now`) never waits for it.
 fn verified(state: &AppState, master: &str) -> Result<(), Failure> {
-    Ok(state.lock().session()?.verify_master(master)?)
+    bounded(master)?;
+    let store = {
+        let mut inner = state.lock();
+        inner.session()?;
+        inner.store()?.clone()
+    };
+    Ok(store.verify_master(master)?)
 }
 
 /// Runs `work` on the main thread, where native dialogs belong (macOS allows
@@ -299,13 +330,15 @@ fn status(state: State<'_, AppState>) -> Status {
 /// the form can say what is wrong before a slow submit.
 #[tauri::command]
 fn check_password(password: String) -> Result<(), Failure> {
-    Ok(check_new_password("master", &password)?)
+    bounded(&password)?;
+    Ok(check_new_master(&password)?)
 }
 
 /// Returned open: no unlock follows, so a lockout left from a vault that is
 /// gone cannot drop the new recovery key.
 #[tauri::command]
 async fn create(app: AppHandle, master: String, recovery: bool) -> Result<Opened, Failure> {
+    bounded(&master)?;
     blocking(app, move |state| {
         let store = state.store()?;
         let before = store.modified();
@@ -324,6 +357,7 @@ async fn create(app: AppHandle, master: String, recovery: bool) -> Result<Opened
 /// shown once like any other.
 #[tauri::command]
 async fn unlock(app: AppHandle, master: String) -> Result<Opened, Failure> {
+    bounded(&master)?;
     blocking(app, move |state| {
         let store = state.store()?;
         let before = store.modified();
@@ -346,6 +380,7 @@ async fn recover(
     recovery_key: String,
     new_master: String,
 ) -> Result<Opened, Failure> {
+    bounded(&new_master)?;
     blocking(app, move |state| {
         let store = state.store()?;
         let before = store.modified();
@@ -381,6 +416,7 @@ async fn choose_file(
 /// The restored vault has a recovery key exactly when a new one is issued.
 #[tauri::command]
 async fn restore(app: AppHandle, master: String) -> Result<Opened, Failure> {
+    bounded(&master)?;
     blocking(app, move |state| {
         let (store, backup) = {
             let inner = state.lock();
@@ -534,10 +570,26 @@ fn copy(state: State<'_, AppState>, project: String, key: String) -> Result<u64,
     Ok(clear_later(&mut inner, sequence))
 }
 
+/// Refuses text over `MAX_COPY_BYTES`, before it is encoded or copied.
+fn copyable(value: &str) -> Result<(), Failure> {
+    if value.len() > MAX_COPY_BYTES {
+        return Err(Failure::new(
+            "too-large",
+            format!(
+                "Salted copies at most {} KiB of text at a time.",
+                MAX_COPY_BYTES / 1024
+            ),
+        ));
+    }
+    Ok(())
+}
+
 /// Copies text the page holds (a generated password, a selection, a new
-/// recovery key) the same protected way. Only while unlocked.
+/// recovery key) the same protected way. Only while unlocked, and at most
+/// `MAX_COPY_BYTES`, refused before any work.
 #[tauri::command(async)]
 fn copy_text(state: State<'_, AppState>, value: String) -> Result<u64, Failure> {
+    copyable(&value)?;
     let mut inner = state.lock();
     inner.session()?;
     let sequence = clipboard::copy_secret(&value)?;
@@ -616,6 +668,7 @@ async fn change_master(
     current_master: String,
     new_master: String,
 ) -> Result<Option<Issued>, Failure> {
+    bounded(&new_master)?;
     blocking(app, move |state| {
         verified(state, &current_master)?;
         let mut inner = state.lock();
@@ -972,6 +1025,9 @@ fn main() {
         //   shred_imported                        unlocked session; only the
         //                                         file this side remembered
         //   forget_imported                       none: only forgets a path
+        //   confirm_recovery                      none: no unlocked session; clears
+        //                                         the unconfirmed-key flag only when
+        //                                         the token names that key
         //   export_backup, change_master,         unlocked session and the
         //   set_recovery, truncate                master password asked again
         .invoke_handler(tauri::generate_handler![
@@ -1155,5 +1211,34 @@ mod tests {
         // Waits of 50 and 100 ms; the next, 200 ms, would pass the limit.
         assert!((2..=3).contains(&tries), "{tries}");
         assert!(start.elapsed() < Duration::from_secs(1));
+    }
+
+    /// 1,200 characters as typed (decomposed accents), 600 in NFC: allowed
+    /// as a new password, so it must pass the cap to unlock its vault.
+    #[test]
+    fn a_long_decomposed_password_that_can_be_set_passes_the_cap() {
+        let nfd = "e\u{301}a\u{301}".repeat(300);
+        assert!(nfd.chars().count() > 1024);
+
+        assert!(check_new_master(&nfd).is_ok());
+        assert!(bounded(&nfd).is_ok());
+    }
+
+    #[test]
+    fn a_master_password_over_the_limit_is_refused() {
+        assert!(bounded(&"x".repeat(MAX_MASTER_BYTES)).is_ok());
+
+        let refused = bounded(&"x".repeat(MAX_MASTER_BYTES + 1)).unwrap_err();
+
+        assert_eq!(refused.code, "too-large");
+    }
+
+    #[test]
+    fn text_over_the_copy_limit_is_refused() {
+        assert!(copyable(&"x".repeat(MAX_COPY_BYTES)).is_ok());
+
+        let refused = copyable(&"x".repeat(MAX_COPY_BYTES + 1)).unwrap_err();
+
+        assert_eq!(refused.code, "too-large");
     }
 }

@@ -24,7 +24,7 @@ macOS universal, Linux x86_64.
 |---|---|---|---|
 | T1 | **Someone who copies the vault file** (stolen laptop without disk encryption, a backup on a lost USB stick, a synced folder) | Entries sealed with AES-256-GCM under a random 256-bit data key, through a fresh HKDF-SHA-512 subkey per save; the data key sealed the same way under Argon2id(password), 256 MiB, 3 passes. Each guess costs that memory and time. | A weak password still falls to offline guessing. The policy (15+ characters, leaked-list check) stops the worst choices only. |
 | T2 | **Someone who edits the vault file** (downgrade the KDF cost, swap a salt, truncate, splice two files) | Every header byte is in the associated data: each slot's AAD is the fixed header + kind + salt; the body's AAD is every byte before it; the version is in both. KDF settings outside 64 MiB–1 GiB / t 2–10 / p 1–4 are refused before deriving. Versions other than 1 and 2 refused; a v2 file relabelled v1 does not parse. | None known. Tests flip every byte of a real v2 and a real v1 file and require neither to open. |
-| T3 | **Guessing at the prompt** | 1 s backoff doubling to 30 s; 10 failures lock 15 min; counter shared by all windows. | Irrelevant to T1: anyone holding the file skips it. Stated as such in the app and in SECURITY.md. |
+| T3 | **Guessing at the prompt** | 1 s backoff doubling to 30 s, enforced: an attempt before it is over is refused (held in each app process, so a failed save of the count still holds it); 10 failures lock 15 min; counter shared by all windows. | Irrelevant to T1: anyone holding the file skips it. Stated as such in the app and in SECURITY.md. |
 | T4 | **Old passwords and recovery keys** | A password change, recovery change or recovery use seals a **fresh data key**; old credentials open only old copies. `.bak` is overwritten after deletions and key changes. | Old exported backups still open with the credentials they had. Documented. |
 | T5 | **Shoulder surfing and screen capture** | One value shown at a time, auto-hidden after 30 s and on lock; fixed mask (value length not even sent to the page); window excluded from capture on Windows and macOS (`contentProtected`). | Linux has no capture exclusion. A person behind you sees what you reveal. |
 | T6 | **Clipboard** | Copies happen in Rust, never in the page. Windows: excluded from clipboard history, cloud clipboard and monitors; cleared only if the sequence number is unchanged. macOS: current host only (no Universal Clipboard), Concealed and Transient markers; cleared only if `changeCount` is unchanged. Linux: KDE hint; cleared only if the text is unchanged. Cleared after 30 s and on exit. | Clipboard managers that ignore the markers (most non-KDE Linux ones); on Linux a newer copy of the same text is cleared too. |
@@ -166,7 +166,8 @@ Version 2 is written; versions 1 and 2 are read.
     type-it-back dialog, led by a notice that the old key no longer works and
     that backups exported before still open with it. Before that, the v2 file
     is read back from disk and opened with the new password key; only then is
-    `.bak` overwritten, so no file in the data folder opens with the retired
+    `.bak` overwritten (flagged before the write, so a crash in between leaves
+    it to be overwritten at the next write), so no file in the data folder opens with the retired
     key. If the read-back fails, the v1 file is put back and unlock fails.
 - **Recover** with a v1 recovery key opens v1 and writes v2.
 - **Restore** accepts v1 and v2 backups and always writes v2 at today's cost.
@@ -267,9 +268,11 @@ Other places public-key cryptography could appear:
 ## 8. Atomic writes and concurrency
 
 Take an exclusive OS lock on `vault.salted.lock` → re-read → apply one change →
-seal → write temp (0600 on Unix) → fsync → copy current to `.bak` → rename →
-fsync folder → release. Two windows merge instead of overwriting; a window whose
-password key no longer opens the file goes **stale** and locks.
+seal → write temp (0600 on Unix) → fsync → read back and open → copy current to a
+second temp → fsync → rename the copy over `.bak` → rename the new vault over the vault
+(`.bak` is never rewritten in place) → fsync folder → release. Two windows merge
+instead of overwriting; a window whose password key no longer opens the file goes
+**stale** and locks.
 
 ## 9. 1.x app files
 
@@ -295,7 +298,7 @@ project's own README says.
 | serde / serde_json | 1.0.229 / 1.0.154 | MIT OR Apache-2.0 | — | body | postcard (another format to review) |
 | tauri / tauri-build | 2.13.0 / 2.8.0 | Apache-2.0 OR MIT | — | desktop shell | egui/eframe 0.38.0 (screen readers only on Windows/macOS per its README), slint 1.19.1 (GPL or Slint licence; accessibility coverage undocumented), iced 0.14.0 (last release a year old; accessibility undocumented) |
 | arboard | 3.7.0 | MIT OR Apache-2.0 | — | clipboard (Linux, BSD: X11 and Wayland) | x11rb + wl-clipboard-rs directly (two crates to drive by hand) |
-| objc2-app-kit / objc2-foundation | 0.3.2 / 0.3.2 | MIT | already linked by Tauri | macOS clipboard: changeCount, current-host-only, nspasteboard.org markers | arboard (no changeCount, no current-host-only option) |
+| objc2 / objc2-app-kit / objc2-foundation | 0.6.5 / 0.3.2 / 0.3.2 | MIT | already linked by Tauri | macOS clipboard: changeCount, current-host-only, one pasteboard item carrying the text and the nspasteboard.org markers | arboard (no changeCount, no current-host-only option) |
 | libc | 0.2.191 | MIT OR Apache-2.0 | already linked by Tauri | core dumps off (macOS, Linux) | rustix (not a direct Tauri dependency) |
 | windows-sys | 0.61.2 (latest 0.101.0) | MIT OR Apache-2.0 | — | Windows clipboard, dialogs | windows (heavier); held at the version 1.x proved, Dependabot moves it |
 | rfd | 0.18.0 | MIT | — | dialogs (macOS, Linux) | tauri-plugin-dialog (adds a page capability) |
