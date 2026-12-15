@@ -10,7 +10,7 @@
 use std::{
     collections::BTreeMap,
     fs,
-    io::Write,
+    io,
     path::{Path, PathBuf},
     sync::{Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -77,17 +77,29 @@ pub fn now() -> u64 {
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
-fn read(dir: &Path) -> State {
-    fs::read(dir.join(FILE))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+/// The file's state, and whether it must be written back. A missing file
+/// is no failures. Fails closed: a file that cannot be read or parsed is a
+/// fresh `LOCKOUT` from `now`, never no failures, so damaging the file can
+/// never reset the count.
+fn read(dir: &Path, now: u64) -> (State, bool) {
+    match fs::read(dir.join(FILE)).map(|bytes| serde_json::from_slice(&bytes)) {
+        Ok(Ok(state)) => (state, false),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => (State::default(), false),
+        _ => {
+            let fresh = State {
+                fails: 0,
+                until: now.saturating_add(LOCKOUT.as_secs()),
+            };
+            (fresh, true)
+        }
+    }
 }
 
+/// Through a synced temporary file and a rename, so a crash leaves the old
+/// count or the new one, never a torn file.
 fn write(dir: &Path, state: &State) -> Result<()> {
     let json = serde_json::to_vec(state).expect("lockout state serialises");
-    crate::store::create_private(&dir.join(FILE))?.write_all(&json)?;
-    Ok(())
+    crate::store::write_atomically(&dir.join(FILE), &json, &|_| true)
 }
 
 /// The wait left, never more than `LOCKOUT`: a clock set back after the
@@ -95,18 +107,25 @@ fn write(dir: &Path, state: &State) -> Result<()> {
 /// the past is no wait.
 /// Only reads, so it is safe without the vault's file lock.
 pub fn remaining(dir: &Path) -> Option<Duration> {
-    let left = read(dir).until.saturating_sub(now());
+    let at = now();
+    let left = read(dir, at).0.until.saturating_sub(at);
     (left > 0).then(|| Duration::from_secs(left.min(LOCKOUT.as_secs())))
 }
 
 /// Like `remaining`, and an `until` further off than `LOCKOUT` is written
 /// back as `now + LOCKOUT`, so the lock really ends when the wait shown says
-/// it does. Writes, so call only holding `Store::locked`. Best effort.
+/// it does. A file that read as a fresh lockout is written back as one.
+/// Writes, so call only holding `Store::locked`. Best effort.
 fn clamp_at(dir: &Path, now: u64) -> Option<Duration> {
-    let mut state = read(dir);
+    let (mut state, mut changed) = read(dir, now);
     let latest = now.saturating_add(LOCKOUT.as_secs());
     if state.until > latest {
         state.until = latest;
+        changed = true;
+    }
+    if changed {
+        // Fails closed: a write that did not land leaves the file as it
+        // was, which reads as locked again at the next check.
         let _ = write(dir, &state);
     }
     let left = state.until.saturating_sub(now);
@@ -131,7 +150,7 @@ pub fn check(dir: &Path) -> Result<()> {
 pub fn fail(dir: &Path) -> Error {
     let mut memory = memory();
     let mine = memory.entry(dir.to_path_buf()).or_default();
-    let mut state = read(dir);
+    let (mut state, _) = read(dir, now());
     if let Some(unsaved) = &mine.unsaved {
         state.fails = state.fails.max(unsaved.fails);
     }
@@ -268,6 +287,40 @@ mod tests {
 
         assert!(matches!(fail(&missing), Error::LockedOut { .. }));
         assert!(matches!(check(&missing), Err(Error::LockedOut { .. })));
+    }
+
+    /// A damaged count fails closed: it locks, and is written back as a
+    /// whole lockout, never reset to no failures.
+    #[test]
+    fn a_count_that_does_not_parse_locks_and_is_written_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(FILE);
+        fs::write(&file, b"not json").unwrap();
+        let at = now();
+
+        assert_eq!(remaining(dir.path()), Some(LOCKOUT));
+        assert_eq!(clamp_at(dir.path(), at), Some(LOCKOUT));
+        let saved: State = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        assert_eq!(saved.until, at + LOCKOUT.as_secs());
+    }
+
+    /// A count that cannot be read (here a folder in its place) locks too,
+    /// though nothing can be written back over it.
+    #[test]
+    fn a_count_that_cannot_be_read_locks() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join(FILE)).unwrap();
+
+        assert!(matches!(check(dir.path()), Err(Error::LockedOut { .. })));
+        assert!(matches!(check(dir.path()), Err(Error::LockedOut { .. })));
+    }
+
+    #[test]
+    fn a_missing_count_is_no_failures() {
+        let dir = tempfile::tempdir().unwrap();
+
+        assert_eq!(remaining(dir.path()), None);
+        assert!(check(dir.path()).is_ok());
     }
 
     /// The long lock lives in the file's wall-clock `until` only: once that
