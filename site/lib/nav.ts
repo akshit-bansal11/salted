@@ -20,7 +20,7 @@ export const RELEASE_NOTE = "Coming with 1.0.0";
 export const SITE = "https://makeitsalted.com";
 
 /** Where people write for help. Also in the app (ui/state.js) and the README. */
-export const SUPPORT_EMAIL = "support@makeitsalted.app";
+export const SUPPORT_EMAIL = "support@makeitsalted.com";
 
 /** The link preview every page shares. The image file is made separately. */
 export const SOCIAL_IMAGE = {

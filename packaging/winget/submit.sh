@@ -50,6 +50,6 @@ Adds $id $version, a local-only encrypted vault: https://github.com/akshit-bansa
 ## Manifest Checklist
 - [x] Checked that there aren't other open pull requests for the same manifest update/change
 - [x] This PR only modifies one (1) manifest
-- [x] Validated manifest locally with \`winget validate --manifest <path>\`
+- [ ] Validated manifest locally with \`winget validate --manifest <path>\`
 - [ ] Tested manifest locally with \`winget install --manifest <path>\`
-- [x] Manifest conforms to the 1.12 schema"
+- [ ] Manifest conforms to the 1.12 schema"

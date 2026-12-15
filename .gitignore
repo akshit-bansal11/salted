@@ -23,7 +23,6 @@ release-key.secret
 /fuzz/target/
 /fuzz/corpus/
 /fuzz/artifacts/
-/fuzz/Cargo.lock
 
 # Tauri generated schemas
 /app/gen/

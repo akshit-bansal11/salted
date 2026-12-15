@@ -7,7 +7,7 @@ export const REVEAL_MS = 30_000;
 /** The Rust side locks after this long without activity: IDLE_LOCK in app/src/main.rs. */
 export const IDLE_LOCK_MS = 5 * 60_000;
 /** Where people get help. Shown in Settings and on the problem screen. */
-export const SUPPORT_EMAIL = "support@makeitsalted.app";
+export const SUPPORT_EMAIL = "support@makeitsalted.com";
 export const WEBSITE = "makeitsalted.com";
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.userAgent);
 /** @type {Record<string, string>} The glyphs Mac menus use; VoiceOver reads them as key names. */

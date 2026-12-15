@@ -1,5 +1,5 @@
 # Mechanical housekeeping on a runner, committed back to the branch it ran on:
-# resolves Cargo.lock, applies rustfmt and Biome's safe fixes. The maintainer's machine runs no Rust
+# resolves Cargo.lock, applies rustfmt and Biome's safe fixes, regenerates DIRECTORY-STRUCTURE.md. The maintainer's machine runs no Rust
 # toolchain, so after a Cargo.toml change or a formatting failure in the gate:
 #   gh workflow run lockfile.yml --ref <branch>
 # (The file keeps its old name: workflow_dispatch only sees workflows that exist
@@ -13,9 +13,15 @@ on:
         required: false
         default: ""
 permissions:
-  contents: write
+  contents: read
+concurrency:
+  group: lockfile-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   lock:
+    permissions:
+      contents: write
+    timeout-minutes: 20
     # Never writes to main: main changes only through reviewed pull requests.
     if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -37,9 +43,11 @@ jobs:
             set -- "$@" -p "$c"
           done
           cargo update "$@"
+      # The fuzz crate is its own workspace; its lock is committed so the fuzz job runs --locked.
+      - run: if [ -f fuzz/Cargo.lock ]; then cargo update --manifest-path fuzz/Cargo.toml --workspace; else cargo generate-lockfile --manifest-path fuzz/Cargo.toml; fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26
+          node-version-file: .nvmrc
       # The site and e2e lockfiles: resolved here, installed with npm ci in CI.
       - working-directory: site
         run: npm install --package-lock-only --ignore-scripts
@@ -51,12 +59,14 @@ jobs:
       - run: cargo fmt --all
       # Biome: formatting and safe fixes only (never --unsafe).
       - run: npx --yes @biomejs/biome@2.6.10 check --write ui e2e
+      # The generated tree, so a branch that adds or removes files passes the gate's check.
+      - run: bash scripts/dirtree.sh > DIRECTORY-STRUCTURE.md
       - name: Commit if anything changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -u
-          git add Cargo.lock e2e/package-lock.json site/package-lock.json
+          git add Cargo.lock fuzz/Cargo.lock e2e/package-lock.json site/package-lock.json DIRECTORY-STRUCTURE.md
           if git diff --cached --quiet; then
             echo "nothing to commit"
           else
