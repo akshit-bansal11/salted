@@ -9,6 +9,8 @@ use aes_gcm::{
 use argon2::{Algorithm, Argon2, AssociatedData, ParamsBuilder, Version};
 // Read-only legacy cipher of format v1, still checked because v1 files open.
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+use hkdf::Hkdf;
+use ml_dsa::{EncodedVerifyingKey, MlDsa87, Signature, VerifyingKey};
 use sha2::{Digest, Sha512};
 
 fn hex(text: &str) -> Vec<u8> {
@@ -151,4 +153,72 @@ fn aes_256_gcm_matches_the_nist_cavs_vector() {
         )
         .unwrap();
     assert_eq!(opened, plaintext);
+}
+
+/// Wycheproof `hkdf_sha512_test.json` (HKDF-SHA-512, RFC 5869), valid cases
+/// tcId 1 and 5 (empty salt), 10 and 17:
+/// https://github.com/C2SP/wycheproof/blob/main/testvectors_v1/hkdf_sha512_test.json
+#[test]
+fn hkdf_sha512_matches_wycheproof() {
+    // (ikm, salt, info, okm)
+    let cases = [
+        (
+            "24aeff2645e3e0f5494a9a102778c43a",
+            "",
+            "",
+            "dd2599840b09699c6200b5cba79002b3aa75c61b",
+        ),
+        (
+            "c181696a19ab1a32eb6e81b2925d8990",
+            "",
+            "d8c8de92fe5422c9825996354db1821ba43a81ac",
+            "bd646410b4ef179e10369db6d7e4fe841e7915f8ae793b8f49149c05a0cee691b234c8cbb51c8b038b7a",
+        ),
+        (
+            "c360e16084cfd13cb44b0dc02d8665de",
+            "685ac7df93701d6c78babd847861bb3c",
+            "e0ddfaaaa7afb53f59a007a205c7149b5b5a72be",
+            "17408c6f8dd7eb8423758ce39a91b59020f7debe",
+        ),
+        (
+            "f403b6c59bdb751b3f7b9c97fae5226f",
+            "9139e549297ee26eae5afea7ee012e683cd7e59b5b8966f55f6d18ded11c",
+            "27d06c3a2fdb5c97de4506e1bc1311991660c5f5",
+            "1ac0f389936950af705d587295a878693d3496aa81288cccbbb596aeeae678c2e87602beaea14da6e795",
+        ),
+    ];
+    for (ikm, salt, info, okm) in cases {
+        let (ikm, salt, info, okm) = (hex(ikm), hex(salt), hex(info), hex(okm));
+        let mut out = vec![0u8; okm.len()];
+        Hkdf::<Sha512>::new(Some(salt.as_slice()), &ikm)
+            .expand(&info, &mut out)
+            .unwrap();
+        assert_eq!(out, okm);
+    }
+}
+
+/// NIST ACVP ML-DSA sigVer (FIPS 204), ML-DSA-87, external pure interface
+/// (the one `release::verify` uses: `verify_with_context`), test group 5,
+/// tcId 63 and 65 (must verify) and 66 (must not):
+/// https://github.com/usnistgov/ACVP-Server/tree/master/gen-val/json-files/ML-DSA-sigVer-FIPS204
+/// (`prompt.json` for the inputs, `expectedResults.json` for `testPassed`).
+/// The cases are in `tests/fixtures/mldsa87-sigver-acvp.txt`.
+#[test]
+fn ml_dsa_87_verifies_the_acvp_sigver_vectors() {
+    let fixture = include_str!("fixtures/mldsa87-sigver-acvp.txt");
+    let mut checked = 0;
+    for line in fixture.lines().filter(|l| !l.starts_with('#')) {
+        let &[id, passed, pk, ctx, message, sig] = &line.split(' ').collect::<Vec<_>>()[..] else {
+            panic!("malformed fixture line");
+        };
+        let (pk, ctx, message, sig) = (hex(pk), hex(ctx), hex(message), hex(sig));
+        let key = VerifyingKey::<MlDsa87>::decode(
+            &EncodedVerifyingKey::<MlDsa87>::try_from(pk.as_slice()).unwrap(),
+        );
+        let accepted = Signature::<MlDsa87>::try_from(sig.as_slice())
+            .is_ok_and(|sig| key.verify_with_context(&message, &ctx, &sig));
+        assert_eq!(accepted, passed == "true", "ACVP tcId {id}");
+        checked += 1;
+    }
+    assert_eq!(checked, 3);
 }

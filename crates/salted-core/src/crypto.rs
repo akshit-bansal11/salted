@@ -126,19 +126,13 @@ pub fn new_key() -> Key {
     Zeroizing::new(random())
 }
 
-/// Argon2id with the vault's checked parameters.
+/// Argon2id v1.3 with the vault's checked parameters.
 pub fn derive_key(secret: &[u8], salt: &[u8; SALT_LEN], params: KdfParams) -> Result<Key> {
     params.check()?;
-    argon2id(secret, salt, params.m_kib, params.t, params.p)
-}
-
-/// Argon2id v1.3 with the given cost and no bounds check: the importer reads
-/// 1.x backups, whose floor (19 MiB) was lower, and checks them itself.
-pub(crate) fn argon2id(secret: &[u8], salt: &[u8], m_kib: u32, t: u32, p: u32) -> Result<Key> {
-    let params = Params::new(m_kib, t, p, Some(KEY_LEN))
+    let argon = Params::new(params.m_kib, params.t, params.p, Some(KEY_LEN))
         .map_err(|_| Error::Corrupt("The key-derivation settings were rejected.".into()))?;
     let mut key = Zeroizing::new([0u8; KEY_LEN]);
-    Argon2::new(Algorithm::Argon2id, ArgonVersion::V0x13, params)
+    Argon2::new(Algorithm::Argon2id, ArgonVersion::V0x13, argon)
         .hash_password_into(secret, salt, key.as_mut())
         .map_err(|_| Error::Corrupt("Key derivation failed.".into()))?;
     Ok(key)

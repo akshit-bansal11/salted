@@ -20,6 +20,7 @@ Cargo.lock
 Cargo.toml
 DECISIONS.md
 DIRECTORY-STRUCTURE.md
+DRIFT.md
 LICENSE
 OPEN_ITEMS.md
 README.md
