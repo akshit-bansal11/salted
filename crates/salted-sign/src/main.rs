@@ -60,7 +60,14 @@ fn keygen(folder: &Path) -> Result<String, String> {
     }
     let (secret, public) = release::generate();
     write_private(&secret_path, secret.as_bytes()).map_err(|err| err.to_string())?;
-    fs::write(&public_path, public).map_err(|err| err.to_string())?;
+    // create_new, like the secret: a key that appears after the check
+    // above is never overwritten either.
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&public_path)
+        .and_then(|mut file| std::io::Write::write_all(&mut file, public.as_bytes()))
+        .map_err(|err| err.to_string())?;
     Ok(format!(
         "wrote {} (keep it secret) and {}",
         secret_path.display(),
@@ -98,4 +105,60 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         options.mode(0o600);
     }
     std::io::Write::write_all(&mut options.open(path)?, bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An empty folder of the system's temporary folder, for this test and run.
+    fn scratch(name: &str) -> PathBuf {
+        let dir = env::temp_dir().join(format!("salted-sign-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// Makes a key pair in `dir`, then signs `message` there as `file`.
+    fn signed(dir: &Path, message: &[u8]) -> (PathBuf, PathBuf, PathBuf) {
+        keygen(dir).unwrap();
+        let secret = fs::read_to_string(dir.join("release-key.secret")).unwrap();
+        let file = dir.join("file");
+        let sig = dir.join("file.sig");
+        fs::write(&file, message).unwrap();
+        fs::write(&sig, release::sign(&secret, message).unwrap()).unwrap();
+        (dir.join("release-key.pub"), file, sig)
+    }
+
+    #[test]
+    fn keygen_never_overwrites_a_key() {
+        let dir = scratch("keygen");
+        keygen(&dir).unwrap();
+        let secret = fs::read(dir.join("release-key.secret")).unwrap();
+        let public = fs::read(dir.join("release-key.pub")).unwrap();
+
+        assert!(keygen(&dir).is_err());
+        assert_eq!(fs::read(dir.join("release-key.secret")).unwrap(), secret);
+        assert_eq!(fs::read(dir.join("release-key.pub")).unwrap(), public);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn verify_accepts_a_signature_of_the_generated_key() {
+        let dir = scratch("verify-ok");
+        let (public, file, sig) = signed(&dir, b"SHA512SUMS");
+
+        assert!(verify(&public, &file, &sig).is_ok());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn verify_refuses_a_changed_file() {
+        let dir = scratch("verify-changed");
+        let (public, file, sig) = signed(&dir, b"SHA512SUMS");
+        fs::write(&file, b"SHA512SUMS changed").unwrap();
+
+        assert!(verify(&public, &file, &sig).is_err());
+        fs::remove_dir_all(&dir).unwrap();
+    }
 }
