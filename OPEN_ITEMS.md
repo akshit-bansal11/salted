@@ -12,4 +12,3 @@ Deferred, accepted or unprovisioned work. An entry is **deleted** when done, nev
 | Accepted advisories in `deny.toml` | Tauri's Linux GTK stack and tauri-utils pull unmaintained crates | Re-check by 2027-03-05, or when Tauri drops them | 2026-12-05 |
 | `site/` describes the 1.x app | The website was kept as-is; its copy names AES-256-GCM and the 1.x format | Update the site's copy when 1.0.0 is released | 2026-12-05 |
 | `crates/salted-core/src/vault/tests.rs` is 1,208 lines, over the 1,000-line limit | Left over after the file splits in #10; noted in that PR | Split it by area (create, unlock, notes, recovery) | 2026-12-15 |
-| Dependabot PR #5 (site group) is stale | It was opened before `dependabot.yml` ignored TypeScript >= 6.1.0, fails `site`, and did not answer `@dependabot recreate` | Close it, or let Dependabot replace it on its next run | 2026-12-15 |
