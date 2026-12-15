@@ -25,7 +25,9 @@ pub use generator::{Charsets, generate as generate_password};
 pub use notes::{MAX_TEXT_BYTES, MAX_TITLE_CHARS, Note, NoteInfo};
 pub use shred::{FileStamp, read_text_file};
 pub use store::{Store, read_capped};
-pub use vault::{ChangeKind, Entry, IssuedKey, NewVault, RecoveryKey, Session, check_new_master};
+pub use vault::{
+    ChangeKind, Entry, IssuedKey, MasterCheck, NewVault, RecoveryKey, Session, check_new_master,
+};
 
 /// Entry points for the fuzz targets and benchmarks. Not part of the app's API.
 #[doc(hidden)]

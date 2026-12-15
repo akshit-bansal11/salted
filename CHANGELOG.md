@@ -23,6 +23,7 @@ from GitHub on 2026-12-06 at the owner's request.
 - A damaged vault from the old app stops the move with an error naming it, and keeps a good backup beside it aside, instead of offering to create a new vault.
 - A failed import is undone, and an emptied file that could not be deleted is reported as such.
 - Delete confirmations no longer say "cannot be undone" when Undo is offered.
+- Asking for the master password again checks it against the vault this window opened: a vault swapped in on disk is refused instead of passing with its own password.
 
 ## [1.0.0] - 2026-12-15
 
