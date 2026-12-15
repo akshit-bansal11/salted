@@ -286,7 +286,8 @@ jobs:
             chore
             revert
 
-  # Reports line coverage per file. No threshold yet: one is set from the first run's result.
+  # Reports line coverage per file and fails below 73% of lines: the first run (2026-12-15) measured 73.77%.
+  # Raise the floor as tests are added; never lower it to make a change pass.
   coverage:
     name: coverage (cargo llvm-cov)
     needs: changes
@@ -306,7 +307,7 @@ jobs:
         with:
           tool: cargo-llvm-cov@0.9.4
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo llvm-cov --workspace --locked --summary-only
+      - run: cargo llvm-cov --workspace --locked --summary-only --fail-under-lines 73
 
   bench:
     name: benchmarks (unlock, save)
