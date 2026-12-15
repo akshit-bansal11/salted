@@ -41,7 +41,7 @@ test("delete all keys asks for the master password and keeps what was typed on a
   await password.fill(MASTER);
   await submit.click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText("All keys deleted.")).toBeVisible();
+  await expect(page.getByText("Deleted all 3 keys.")).toBeVisible();
   expect(await storedKeyCount(page)).toBe(0);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("heading", { name: "No keys in default yet" })).toBeVisible();

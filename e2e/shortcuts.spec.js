@@ -210,3 +210,14 @@ test("single-key shortcuts can be switched off in Settings and stay off", async 
   await page.keyboard.press("/");
   await expect(searchBox(page)).toBeFocused();
 });
+
+test("going back to a project restores its search", async ({ page }) => {
+  await openVault(page);
+  await searchBox(page).fill("API");
+  await page.keyboard.press("Control+2");
+  await expect(heading(page, "Work")).toBeVisible();
+  await expect(searchBox(page)).toHaveValue("");
+  await page.keyboard.press("Control+1");
+  await expect(heading(page, "default")).toBeVisible();
+  await expect(searchBox(page)).toHaveValue("API");
+});

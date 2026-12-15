@@ -231,7 +231,7 @@ test("delete asks first, then removes the note", async ({ page }) => {
   await page.getByRole("button", { name: "Delete note" }).click();
   const dialog = page.getByRole("dialog", { name: "Delete “Router”?" });
   await expect(dialog).toContainText(
-    "This removes it from the vault and its backup. It cannot be undone.",
+    "This removes it from the vault and its backup. You can undo for 10 seconds.",
   );
   await dialog.getByRole("button", { name: "Delete note" }).click();
   await expect(dialog).toBeHidden();

@@ -288,3 +288,26 @@ test("a lock from the Rust side during the undo window drops the delete and says
   ).toBeVisible();
   expect(await page.evaluate(() => window.__fake.calls.includes("delete_key"))).toBe(false);
 });
+
+test("Ctrl+Z takes a delete back, and the confirm says how long Undo lasts", async ({ page }) => {
+  await page.clock.install();
+  await openVault(page);
+  await (await rowAction(page, "API_TOKEN", "Delete")).click();
+  const dialog = page.getByRole("dialog", { name: "Delete API_TOKEN?" });
+  await expect(dialog).toContainText("You can undo for 10 seconds.");
+  await dialog.getByRole("button", { name: "Delete API_TOKEN" }).click();
+  await expect(undo(page)).toBeVisible();
+  await page.keyboard.press("Control+z");
+  await expect(page.getByRole("row", { name: /API_TOKEN/ })).toBeVisible();
+  await expect(undo(page)).toBeHidden();
+});
+
+test("pointing at Undo holds the clock", async ({ page }) => {
+  await page.clock.install();
+  await openVault(page);
+  await deleteKey(page, "API_TOKEN");
+  await undo(page).hover();
+  await skipTime(page, UNDO_MS + 1000);
+  await expect(undo(page)).toBeVisible();
+  expect(await page.evaluate(() => window.__fake.calls.includes("delete_key"))).toBe(false);
+});
