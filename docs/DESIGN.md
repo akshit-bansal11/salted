@@ -10,6 +10,8 @@ one key → value sheet per project, plus free-text notes, in one encrypted file
 computer. No account, no sync, no server, no network requests. Windows x64,
 macOS universal, Linux x86_64.
 
+The page's theme ("Rock Salt", `ui/app.css`) marks the selected project, note, palette item and key row with a one-sided 2px accent bar, a deliberate choice (DES-18, DES-19) recorded beside the `--marker` token.
+
 ## 2. Threat model
 
 ### Assets

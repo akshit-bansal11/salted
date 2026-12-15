@@ -8,8 +8,8 @@
 
   --frame: #f6f6f4;
   --frame-hover: #eeeeeb;
-  --scroll-thumb: #a9adb0;
-  --sheet: #ffffff;
+  --scroll-thumb: #8a8f94;
+  --sheet: #fbfbfa;
   --raised: #f3f3f1;
   --active: #fdf1d2;
   --border: #dfe0dc;
@@ -39,13 +39,12 @@
   --mono:
     "Cascadia Mono", "SF Mono", ui-monospace, "Menlo", Consolas, "DejaVu Sans Mono",
     "Noto Sans Mono", monospace;
-  --text-meta: 12px;
+  --text-meta: 13px;
   --text-label: 13px;
   --text-body: 14px;
   --text-section: 16px;
   --text-title: 22px;
-  --text-brand: 15px;
-  --line-meta: 16px;
+  --line-meta: 18px;
   --line-label: 18px;
   --line-body: 20px;
   --line-section: 24px;
@@ -74,15 +73,26 @@
   --dialog-margin: 32px;
   --ring: 2px solid var(--accent);
 
-  --fast: 120ms ease-out;
-  --dialog-in: 160ms ease-out;
+  /* Deliberate (DES-18/19): the selected project, note, palette item and key row carry a one-sided
+     2px accent bar on the left edge, so selection never rests on the pale --active tint alone. */
+  --marker: inset 2px 0 0 var(--accent);
+
+  /* One duration per tier of UX-27 (press, reveal, scene) and one curve per kind of move (DES-D48).
+     No screen change animates yet, so --scene is held ready. The page reads --reveal and the
+     curves for its row moves (dom.js, flip). */
+  --press: 120ms;
+  --reveal: 160ms;
+  --scene: 240ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --frame: #101214;
     --frame-hover: #181b1e;
-    --scroll-thumb: #4b5056;
+    --scroll-thumb: #6b7178;
     --sheet: #181b1e;
     --raised: #202327;
     --active: #3a2e10;
@@ -104,6 +114,37 @@
     --warning-fg: #f9d48a;
     --scrim: rgb(0 0 0 / 55%);
     --shadow-float: 0 16px 40px rgb(0 0 0 / 50%), 0 2px 8px rgb(0 0 0 / 30%);
+  }
+}
+
+/* More contrast on request (DES-D50): text and borders move well past the 4.5:1 and 3:1 floors. */
+@media (prefers-contrast: more) {
+  :root {
+    --text: #000000;
+    --muted: #3a3e42;
+    --control: #4d5256;
+    --border: #6b7075;
+    --rule: #a9adb0;
+    --accent: #6b4500;
+    --negative: #9d1a1f;
+    --negative-hover: #7f1519;
+    --negative-fg: #5e0f12;
+    --warning-fg: #5f2a06;
+  }
+}
+
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root {
+    --text: #ffffff;
+    --muted: #c6cbd0;
+    --control: #a3aab1;
+    --border: #8a9199;
+    --rule: #4b5056;
+    --accent: #f6c24b;
+    --negative: #ff9a9a;
+    --negative-hover: #ffb4b4;
+    --negative-fg: #ffd2cf;
+    --warning-fg: #fde4b0;
   }
 }
 
@@ -258,7 +299,7 @@ kbd {
 }
 
 .brand-name {
-  font-size: var(--text-brand);
+  font-size: var(--text-section);
   line-height: var(--line-body);
   font-weight: 600;
 }
@@ -297,9 +338,9 @@ kbd {
   white-space: nowrap;
   cursor: default;
   transition:
-    background-color var(--fast),
-    border-color var(--fast),
-    color var(--fast);
+    background-color var(--press) var(--ease-out),
+    border-color var(--press) var(--ease-out),
+    color var(--press) var(--ease-out);
 }
 
 @media (hover: hover) {
@@ -395,6 +436,7 @@ kbd {
 }
 
 .link {
+  min-height: 24px;
   padding: 0;
   border: 0;
   background: none;
@@ -407,7 +449,7 @@ kbd {
   text-underline-offset: 3px;
   text-decoration-color: var(--control);
   cursor: default;
-  transition: text-decoration-color var(--fast);
+  transition: text-decoration-color var(--press) var(--ease-out);
 }
 
 @media (hover: hover) {
@@ -430,7 +472,7 @@ input[type="search"] {
   background: var(--sheet);
   color: var(--text);
   font-size: var(--text-body);
-  transition: border-color var(--fast);
+  transition: border-color var(--press) var(--ease-out);
 }
 
 input::placeholder {
@@ -528,6 +570,23 @@ input[aria-invalid="true"] {
   display: none;
 }
 
+/* A field keeps one line for its error, so the form does not jump when one appears. */
+.field:has(> .field-error) {
+  margin-bottom: var(--space-1);
+}
+
+.field > .field-error {
+  min-height: var(--line-meta);
+}
+
+.field > .field-error:empty {
+  display: flex;
+}
+
+.field > .field-error:empty::before {
+  display: none;
+}
+
 .input-row {
   display: flex;
   align-items: center;
@@ -590,7 +649,7 @@ input[aria-invalid="true"] {
   padding: var(--space-3);
   border: 1px solid var(--control);
   border-radius: var(--radius-control);
-  transition: border-color var(--fast);
+  transition: border-color var(--press) var(--ease-out);
 }
 
 .choice:has(input:checked) {
@@ -760,7 +819,7 @@ input[aria-invalid="true"] {
   color: var(--text);
   text-align: left;
   cursor: default;
-  transition: background-color var(--fast);
+  transition: background-color var(--press) var(--ease-out);
 }
 
 @media (hover: hover) {
@@ -773,7 +832,7 @@ input[aria-invalid="true"] {
 /* The selected project, note and palette item carry the same 2px accent bar as a key row. */
 .project[aria-current="true"] {
   background: var(--active);
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: var(--marker);
 }
 
 .project-name {
@@ -808,7 +867,6 @@ input[aria-invalid="true"] {
   white-space: nowrap;
 }
 
-.scrim,
 .menu-btn {
   display: none;
 }
@@ -1007,7 +1065,7 @@ input[aria-invalid="true"] {
 .keys tbody tr {
   height: var(--row-height);
   border-bottom: 1px solid var(--rule);
-  transition: background-color var(--fast);
+  transition: background-color var(--press) var(--ease-out);
 }
 
 @media (hover: hover) {
@@ -1031,7 +1089,7 @@ input[aria-invalid="true"] {
 
 /* The selected row's marker: a 2px accent bar inside the row's left edge. */
 .keys tbody tr:focus-within > th {
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: var(--marker);
 }
 
 .cell-key {
@@ -1157,7 +1215,7 @@ input[aria-invalid="true"] {
   font: inherit;
   text-align: left;
   cursor: default;
-  transition: background-color var(--fast);
+  transition: background-color var(--press) var(--ease-out);
 }
 
 @media (hover: hover) {
@@ -1168,7 +1226,7 @@ input[aria-invalid="true"] {
 
 .note-item[aria-current="true"] {
   background: var(--active);
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: var(--marker);
 }
 
 .note-item-title {
@@ -1251,6 +1309,11 @@ input[aria-invalid="true"] {
   background: var(--sheet);
   color: var(--text);
   box-shadow: var(--shadow-float);
+}
+
+/* It grows from the button that opened it: placeMenu in rows.js sets the transform origin. */
+.menu:popover-open {
+  animation: menu-in var(--reveal) var(--ease-out);
 }
 
 .menu-item {
@@ -1354,6 +1417,13 @@ input[aria-invalid="true"] {
   }
 }
 
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
 @keyframes nav-in {
   from {
     transform: translateX(-100%);
@@ -1374,7 +1444,7 @@ input[aria-invalid="true"] {
 }
 
 .dialog[open] {
-  animation: dialog-in var(--dialog-in);
+  animation: dialog-in var(--reveal) var(--ease-out);
 }
 
 .dialog::backdrop {
@@ -1603,7 +1673,7 @@ input[aria-invalid="true"] {
 
 .palette-item[aria-selected="true"] {
   background: var(--active);
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: var(--marker);
 }
 
 .palette-empty {
@@ -1612,6 +1682,18 @@ input[aria-invalid="true"] {
 }
 
 /* ---- Narrow windows (the app's smallest is 640 × 480) --------------------------------- */
+
+/* Beside the sidebar, below this width the Updated column would leave the value no room. */
+@media (max-width: 959px) {
+  .keys .col-when,
+  .keys .cell-when {
+    display: none;
+  }
+
+  .keys .when-inline {
+    display: block;
+  }
+}
 
 @media (max-width: 759px) {
   .gate {
@@ -1650,24 +1732,27 @@ input[aria-invalid="true"] {
   }
 
   .sidebar {
+    display: none;
+  }
+
+  /* The project sheet: the sidebar's contents moved into a modal <dialog> (nav.js, setNav). */
+  .sidebar.nav-sheet {
     position: fixed;
     inset: 0 auto 0 0;
-    z-index: 20;
-    display: none;
-    width: min(280px, 85vw);
-    box-shadow: var(--shadow-float);
-  }
-
-  .vault.nav-open .sidebar {
     display: flex;
-    animation: nav-in var(--dialog-in);
+    width: min(280px, 85vw);
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    color: var(--text);
+    box-shadow: var(--shadow-float);
+    animation: nav-in var(--reveal) var(--ease-drawer);
   }
 
-  .vault.nav-open .scrim {
-    position: fixed;
-    inset: 0;
-    z-index: 10;
-    display: block;
+  .nav-sheet::backdrop {
     background: var(--scrim);
   }
 
@@ -1721,15 +1806,6 @@ input[aria-invalid="true"] {
     width: 50%;
   }
 
-  .keys .col-when,
-  .keys .cell-when {
-    display: none;
-  }
-
-  .keys .when-inline {
-    display: block;
-  }
-
   .set-row {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1742,8 +1818,12 @@ input[aria-invalid="true"] {
 
 @media (prefers-reduced-motion: reduce) {
   .dialog[open],
-  .vault.nav-open .sidebar {
+  .sidebar.nav-sheet {
     animation-name: fade-in;
+  }
+
+  .menu:popover-open {
+    animation: none;
   }
 }
 

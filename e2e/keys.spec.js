@@ -255,6 +255,14 @@ test("deleting a project removes it and its keys", async ({ page }) => {
 
   await page.getByRole("button", { name: "Delete project" }).click();
   const dialog = page.getByRole("dialog", { name: "Delete project Temp?" });
+  await dialog.getByLabel("Project name").fill("Other");
+  await dialog.getByRole("button", { name: "Delete project and 1 key" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "That is not the project name. Type Temp to delete it.",
+  );
+  expect(await page.evaluate(() => window.__fake.rows.size)).toBe(1);
+
+  await dialog.getByLabel("Project name").fill("Temp");
   await dialog.getByRole("button", { name: "Delete project and 1 key" }).click();
 
   await expect(dialog).toBeHidden();
@@ -300,6 +308,37 @@ test("Ctrl+Z takes a delete back, and the confirm says how long Undo lasts", asy
   await page.keyboard.press("Control+z");
   await expect(page.getByRole("row", { name: /API_TOKEN/ })).toBeVisible();
   await expect(undo(page)).toBeHidden();
+});
+
+/**
+ * Clicks Undo and counts, in the same task, the row moves the page started itself. Style
+ * transitions are not counted: only what `element.animate` made is a plain Animation.
+ * @param {import("@playwright/test").Page} page
+ * @returns {Promise<number>}
+ */
+const undoMoves = (page) =>
+  page.evaluate(() => {
+    document.getElementById("undo-btn")?.click();
+    return document.getAnimations().filter((a) => a.constructor.name === "Animation").length;
+  });
+
+test("Undo moves the rows back into place", async ({ page }) => {
+  await page.clock.install();
+  await openVault(page);
+  await deleteKey(page, "API_TOKEN");
+  await expect(undo(page)).toBeVisible();
+  expect(await undoMoves(page)).toBeGreaterThan(0);
+  await expect(page.getByRole("row", { name: /API_TOKEN/ })).toBeVisible();
+});
+
+test("with reduced motion, Undo puts the rows back at once", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install();
+  await openVault(page);
+  await deleteKey(page, "API_TOKEN");
+  await expect(undo(page)).toBeVisible();
+  expect(await undoMoves(page)).toBe(0);
+  await expect(page.getByRole("row", { name: /API_TOKEN/ })).toBeVisible();
 });
 
 test("pointing at Undo holds the clock", async ({ page }) => {

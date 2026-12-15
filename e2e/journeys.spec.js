@@ -178,12 +178,13 @@ test.describe("the project sheet of a narrow window", () => {
     await openVault(page);
     const menu = page.getByRole("button", { name: "Projects and tools" });
     const nav = page.getByRole("navigation", { name: "Projects" });
+    const sheet = page.getByRole("dialog", { name: "Projects and tools" });
     await expect(menu).toHaveAttribute("aria-expanded", "false");
 
     await menu.click();
     await expect(menu).toHaveAttribute("aria-expanded", "true");
     await expect(nav.getByRole("button").first()).toBeFocused();
-    await expect(page.locator("main")).toHaveJSProperty("inert", true);
+    await expect(sheet).toBeVisible();
     for (let i = 0; i < 14; i += 1) {
       await page.keyboard.press("Tab");
       const behind = await page.evaluate(
@@ -196,7 +197,7 @@ test.describe("the project sheet of a narrow window", () => {
     await page.keyboard.press("Escape");
     await expect(menu).toHaveAttribute("aria-expanded", "false");
     await expect(menu).toBeFocused();
-    await expect(page.locator("main")).toHaveJSProperty("inert", false);
+    await expect(sheet).toBeHidden();
   });
 
   test("choosing a project closes it, and a wide window never keeps it open", async ({ page }) => {
@@ -204,6 +205,7 @@ test.describe("the project sheet of a narrow window", () => {
     const menu = page.getByRole("button", { name: "Projects and tools" });
     await menu.click();
     const nav = page.getByRole("navigation", { name: "Projects" });
+    const sheet = page.getByRole("dialog", { name: "Projects and tools" });
     await nav.getByRole("button", { name: /^Work/ }).click();
     await expect(heading(page, "Work")).toBeVisible();
     await expect(menu).toHaveAttribute("aria-expanded", "false");
@@ -211,7 +213,7 @@ test.describe("the project sheet of a narrow window", () => {
     await menu.click();
     await expect(menu).toHaveAttribute("aria-expanded", "true");
     await page.setViewportSize({ width: 960, height: 700 });
-    await expect(page.locator("main")).toHaveJSProperty("inert", false);
+    await expect(sheet).toBeHidden();
     await expect(page.getByRole("button", { name: "Add key", exact: true })).toBeEnabled();
   });
 });

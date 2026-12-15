@@ -2,7 +2,7 @@
 
 import * as api from "./api.js";
 import { confirmDialog, confirmDiscard } from "./dialogs.js";
-import { alertLine, button, h, icon, iconButton, run, uid } from "./dom.js";
+import { alertLine, button, flip, h, icon, iconButton, run, topsOf, uid } from "./dom.js";
 import { revealToggle, secretField } from "./secret.js";
 import {
   copyText,
@@ -48,6 +48,8 @@ function placeMenu(menu, opener) {
   menu.style.top = below ? `${box.bottom + 4}px` : "auto";
   menu.style.bottom = below ? "auto" : `${window.innerHeight - box.top + 4}px`;
   menu.style.right = `${window.innerWidth - box.right}px`;
+  // The menu grows out of the button's edge (UX-32).
+  menu.style.transformOrigin = below ? "top right" : "bottom right";
 }
 
 /**
@@ -280,6 +282,12 @@ function syncTabStops() {
   }
 }
 
+/** The project whose rows were painted last. */
+let paintedProject = "";
+
+/** @param {HTMLElement} tr */
+const keyOfRow = (tr) => tr.dataset.key ?? "";
+
 export function paintMeta() {
   if (!view) return;
   const all = projectRows();
@@ -300,6 +308,9 @@ export function paintMeta() {
 export function paintRows() {
   if (!view) return;
   const saved = captureFocus();
+  // Rows glide to their new places, except when another project's rows take over.
+  const before = paintedProject === state.project ? topsOf(view.tbody.rows, keyOfRow) : new Map();
+  paintedProject = state.project;
   const all = projectRows();
   const rows = visibleRows();
   const editing = state.editing;
@@ -347,6 +358,7 @@ export function paintRows() {
   view.empty.hidden = rows.length > 0;
   paintMeta();
   syncTabStops();
+  flip(before, view.tbody.rows, keyOfRow);
   restoreFocus(saved);
 }
 

@@ -4,7 +4,7 @@
 
 import * as api from "./api.js";
 import { askDialog, confirmDialog, modal } from "./dialogs.js";
-import { alertLine, button, h, run, uid } from "./dom.js";
+import { alertLine, button, flip, h, run, topsOf, uid } from "./dom.js";
 import {
   dateOf,
   formatDate,
@@ -104,6 +104,9 @@ function itemOf(id) {
     : undefined;
 }
 
+/** @param {HTMLElement} li */
+const noteKey = (li) => li.dataset.id ?? "";
+
 function paintList() {
   if (!view) return;
   const active = document.activeElement;
@@ -111,6 +114,7 @@ function paintList() {
     active instanceof HTMLElement && view.list.contains(active) ? active.dataset.id : undefined;
   const all = notesInfo();
   const shown = shownNotes();
+  const before = topsOf(view.list.querySelectorAll("li"), noteKey);
   view.list.replaceChildren(
     ...shown.map((note) => {
       const item = h(
@@ -132,9 +136,10 @@ function paintList() {
         ),
       );
       item.addEventListener("click", () => void openNote(note.id));
-      return h("li", {}, item);
+      return h("li", { "data-id": note.id }, item);
     }),
   );
+  flip(before, view.list.querySelectorAll("li"), noteKey);
   if (focusedId) itemOf(focusedId)?.focus();
   const query = view.search.value.trim();
   view.empty.replaceChildren();
@@ -622,7 +627,7 @@ export function renderNotes() {
     type: "search",
     autocomplete: "off",
     spellcheck: "false",
-    placeholder: "Search notes",
+    placeholder: "For example router",
     "aria-label": "Search notes",
   });
   search.addEventListener("input", () => scheduleSearch());

@@ -2,7 +2,7 @@
 // narrow-window project sheet.
 
 import * as api from "./api.js";
-import { askDialog, confirmDialog } from "./dialogs.js";
+import { askDialog } from "./dialogs.js";
 import { h, icon } from "./dom.js";
 import { notesWord } from "./notes.js";
 import { paintRows } from "./rows.js";
@@ -15,7 +15,6 @@ import {
   projectRows,
   sameName,
   say,
-  sayError,
   state,
   visibleNotes,
 } from "./state.js";
@@ -32,12 +31,16 @@ let notesShown = false;
  */
 const left = new Map();
 
+/** @type {HTMLDialogElement | null} the project sheet, while it is open */
+let navSheet = null;
+
 /** @returns {boolean} whether the Notes view is showing */
 export const isNotesShown = () => notesShown;
 
 /** The vault screen was rebuilt: the key table is showing again. */
 export function resetNav() {
   notesShown = false;
+  navSheet = null;
   left.clear();
 }
 
@@ -115,19 +118,43 @@ export function paintAll() {
 // ---- Switching and project actions --------------------------------------------------------
 
 /**
- * Opens or closes the project sheet that replaces the sidebar in a narrow window.
+ * Opens or closes the project sheet that replaces the sidebar in a narrow window. It is a modal
+ * <dialog> holding the sidebar's own contents, so nothing behind it can be reached, Escape
+ * closes it and focus returns to the menu button.
  * @param {boolean} open
  */
 export function setNav(open) {
-  if (!view || view.root.classList.contains("nav-open") === open) return;
-  view.root.classList.toggle("nav-open", open);
-  view.menuButton.setAttribute("aria-expanded", String(open));
-  // While the project sheet is open, nothing behind it can be reached by keyboard or reader.
-  for (const behind of view.root.querySelectorAll(".topbar > :not(.menu-btn), main")) {
-    /** @type {HTMLElement} */ (behind).inert = open;
+  if (!view) return;
+  if (!open) {
+    navSheet?.close();
+    return;
   }
-  if (open) view.nav.querySelector("button")?.focus();
-  else view.menuButton.focus();
+  const sidebar = view.root.querySelector(".sidebar");
+  if (navSheet || !sidebar) return;
+  const dialog = h("dialog", { class: "sidebar nav-sheet", "aria-label": "Projects and tools" });
+  dialog.append(...sidebar.childNodes);
+  dialog.addEventListener("click", (event) => {
+    // A click on the backdrop lands on the dialog itself, outside its box.
+    const box = dialog.getBoundingClientRect();
+    const outside =
+      event.clientX < box.left ||
+      event.clientX > box.right ||
+      event.clientY < box.top ||
+      event.clientY > box.bottom;
+    if (outside) dialog.close();
+  });
+  dialog.addEventListener("close", () => {
+    sidebar.append(...dialog.childNodes);
+    dialog.remove();
+    navSheet = null;
+    view?.menuButton.setAttribute("aria-expanded", "false");
+    view?.menuButton.focus();
+  });
+  view.root.append(dialog);
+  navSheet = dialog;
+  dialog.showModal();
+  view.menuButton.setAttribute("aria-expanded", "true");
+  view.nav.querySelector("button")?.focus();
 }
 
 /** @param {string} name */
@@ -209,21 +236,23 @@ export async function deleteProjectFlow() {
     view?.heading.focus();
     return;
   }
-  const ok = await confirmDialog({
-    title: `Delete project ${name}?`,
-    message: `This deletes the project ${name} and its ${keysWord(count)}. It cannot be undone.`,
-    confirmLabel: `Delete project and ${keysWord(count)}`,
-    danger: true,
-  });
-  if (!ok) return;
   const session = state.session;
-  try {
-    const snapshot = await api.deleteProject(name);
-    if (session !== state.session) return;
-    hooks.applySnapshot(snapshot);
-    say(`Deleted project ${name} and its ${keysWord(count)}.`);
-    view?.heading.focus();
-  } catch (err) {
-    sayError(api.messageOf(err));
-  }
+  const ok = await askDialog({
+    title: `Delete project ${name}?`,
+    intro: `This deletes the project ${name} and its ${keysWord(count)}. It cannot be undone. Type the project name, ${name}, to confirm.`,
+    fields: [{ label: "Project name" }],
+    submitLabel: `Delete project and ${keysWord(count)}`,
+    busyLabel: "Deleting…",
+    danger: true,
+    work: async ([typed = ""]) => {
+      if (!sameName(typed.trim(), name)) {
+        throw new Error(`That is not the project name. Type ${name} to delete it.`);
+      }
+      const snapshot = await api.deleteProject(name);
+      if (session === state.session) hooks.applySnapshot(snapshot);
+    },
+  });
+  if (!ok || session !== state.session) return;
+  say(`Deleted project ${name} and its ${keysWord(count)}.`);
+  view?.heading.focus();
 }

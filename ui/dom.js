@@ -36,6 +36,45 @@ export function uid(prefix) {
   return `${prefix}-${counter}`;
 }
 
+// ---- Moving lists: items glide to their new place (FLIP) ----------------------------------
+
+/**
+ * @param {Iterable<HTMLElement>} items
+ * @param {(item: HTMLElement) => string} keyOf
+ * @returns {Map<string, number>} each item's top edge on screen, to hand to flip() after a repaint
+ */
+export function topsOf(items, keyOf) {
+  return new Map([...items].map((item) => [keyOf(item), item.getBoundingClientRect().top]));
+}
+
+/**
+ * After a list was repainted: each item that stayed slides from where it was to where it is,
+ * and each new one (an undone delete) fades in. The reveal duration and the curve are the
+ * stylesheet's tokens; with reduced motion the change is instant.
+ * @param {Map<string, number>} before from topsOf(), taken before the repaint
+ * @param {Iterable<HTMLElement>} items
+ * @param {(item: HTMLElement) => string} keyOf
+ */
+export function flip(before, items, keyOf) {
+  if (before.size === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const tokens = getComputedStyle(document.documentElement);
+  const timing = {
+    duration: Number.parseFloat(tokens.getPropertyValue("--reveal")),
+    easing: tokens.getPropertyValue("--ease-in-out").trim(),
+  };
+  for (const item of items) {
+    const from = before.get(keyOf(item));
+    if (from === undefined) {
+      item.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+      continue;
+    }
+    const shift = from - item.getBoundingClientRect().top;
+    if (Math.abs(shift) > 0.5) {
+      item.animate([{ transform: `translateY(${shift}px)` }, { transform: "none" }], timing);
+    }
+  }
+}
+
 // ---- Icons: one set, drawn with the same stroke, decorative unless a label says otherwise --
 
 /** @type {Record<string, string[]>} */
