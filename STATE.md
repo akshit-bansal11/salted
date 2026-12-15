@@ -4,7 +4,7 @@ Snapshot, rewritten in place. Current facts only; history is in `CHANGELOG.md`, 
 
 ## Where it stands
 
-- Version 1.0.0. `main` holds the 1.0.0 release commit (`013eb2b`, "prepare Salted 1.0.0"). The tag `salted-v1.0.0` started `release.yml` (run 49507266741); at last check it was waiting for the owner's approval of the `release` environment. After approval it signs and drafts the release; the owner publishes the draft by hand (`docs/RELEASING.md`).
+- Version 1.0.0, released 2026-12-15: tag `salted-v1.0.0` on `013eb2b`, release run 49507266741, signed with Ed25519 + ML-DSA-87, provenance attested, published at https://github.com/akshit-bansal11/salted/releases/tag/salted-v1.0.0. The site links its Download buttons to it (`RELEASED = true`). winget: https://github.com/microsoft/winget-pkgs/pull/507042, waiting for the owner to sign the CLA.
 - Release key: the public half is in `crates/salted-core/release-key.pub`; the secret is in the `release` environment as `SALTED_SIGNING_KEY`.
 - Stack (`TECH-STACK.md`): Rust workspace (`crates/salted-core`, `crates/salted-sign`, `app` on Tauri 2.13), plain-JS page in `ui/`, static site in `site/`. Design: `docs/DESIGN.md`. Theme "Rock Salt" in `ui/app.css` and `site/app/globals.css` (`DECISIONS.md`).
 - Work goes through pull requests. Repository settings: ruleset "Protect main" (no deletion or force-push, pull request with squash merge, `ci-ok` required), ruleset "Protect release tags" (`salted-v*`, admins only), SHA-pinned actions required, read-only workflow token, CodeQL default setup, secret scanning with push protection, Dependabot alerts and security updates, private vulnerability reporting, `release` environment with the owner as required reviewer and only `salted-v*` tags.
