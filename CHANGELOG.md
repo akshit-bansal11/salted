@@ -24,6 +24,7 @@ from GitHub on 2026-12-06 at the owner's request.
 - A failed import is undone, and an emptied file that could not be deleted is reported as such.
 - Delete confirmations no longer say "cannot be undone" when Undo is offered.
 - Asking for the master password again checks it against the vault this window opened: a vault swapped in on disk is refused instead of passing with its own password.
+- A shred that fails after writing over the original says it may be partly overwritten, instead of a retry claiming the file was left alone; an emptied file that could not be deleted is named by its new path.
 
 ## [1.0.0] - 2026-12-15
 

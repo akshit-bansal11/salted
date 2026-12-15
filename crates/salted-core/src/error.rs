@@ -38,8 +38,9 @@ pub enum Error {
     /// The file is not one this build can read, or it was modified.
     Corrupt(String),
     Unsupported(&'static str),
-    /// The imported original was overwritten and emptied, but not deleted:
-    /// it is no longer the file imported, so there is nothing to retry.
+    /// The imported original was written over, at least in part, but not
+    /// deleted: it is no longer the file imported, so there is nothing to
+    /// retry.
     Emptied(String),
     /// A release signature or checksum did not verify.
     BadSignature(&'static str),
