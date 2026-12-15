@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -28,6 +28,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       apps: ${{ steps.diff.outputs.apps }}
+      site: ${{ steps.diff.outputs.site }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,6 +40,7 @@ jobs:
         run: |
           if [ -z "$BASE" ]; then
             echo "apps=true" >> "$GITHUB_OUTPUT"
+            echo "site=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           # --no-renames: a renamed file is listed at both paths, so moving code to a .md name cannot skip the app jobs.
@@ -49,16 +51,26 @@ jobs:
           else
             echo "apps=false" >> "$GITHUB_OUTPUT"
           fi
+          if grep -qE '^(site/|vercel\.json$|\.nvmrc$)' <<< "$files"; then
+            echo "site=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "site=false" >> "$GITHUB_OUTPUT"
+          fi
 
   gate:
     name: gate (lint, types, tests)
     needs: changes
     if: needs.changes.outputs.apps == 'true'
     runs-on: ubuntu-22.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: DIRECTORY-STRUCTURE.md is current
+        run: |
+          bash scripts/dirtree.sh > DIRECTORY-STRUCTURE.md
+          git diff --exit-code DIRECTORY-STRUCTURE.md
       - run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable branch, 2026-09-27
         with:
@@ -77,6 +89,7 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -92,6 +105,7 @@ jobs:
   deny:
     name: dependency policy (advisories, licences, sources)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -106,6 +120,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.apps == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -119,6 +134,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: fuzz
+      # cargo-fuzz resolves the crate itself; this fails first if fuzz/Cargo.lock is missing or stale.
+      - name: fuzz/Cargo.lock is current
+        run: cargo metadata --locked --format-version 1 --manifest-path fuzz/Cargo.toml > /dev/null
       - name: Run every target
         working-directory: fuzz
         run: |
@@ -137,13 +155,14 @@ jobs:
     needs: changes
     if: needs.changes.outputs.apps == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: e2e/package-lock.json
       - working-directory: e2e
@@ -165,10 +184,37 @@ jobs:
           name: screens
           path: e2e/test-results/screens/
 
+  # The website's gate: Biome, ESLint and tsc, then the build. Runs only when site/, vercel.json or .nvmrc changed.
+  site:
+    name: site (lint, types, build)
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - working-directory: site
+        run: npm ci
+      # The non-mutating mode, so a branch is never quietly reformatted.
+      - name: Quality gate
+        working-directory: site
+        run: npm run check:ci
+      - name: Build
+        working-directory: site
+        run: npm run build
+
   bench:
     name: benchmarks (unlock, save)
     needs: gate
     runs-on: ubuntu-22.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -226,6 +272,7 @@ jobs:
               target/release/bundle/deb/*.deb
               target/release/bundle/rpm/*.rpm
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -264,6 +311,7 @@ jobs:
           - os: macos-latest
             file: target/release/salted-sign
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -283,6 +331,7 @@ jobs:
   secrets:
     name: secret scan (full history)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -291,12 +340,12 @@ jobs:
       - name: gitleaks
         env:
           VERSION: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb # the digest GitHub lists for the tarball
         run: |
           base="https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}"
           curl -sSfLO "$base/gitleaks_${VERSION}_linux_x64.tar.gz"
-          curl -sSfLO "$base/gitleaks_${VERSION}_checksums.txt"
-          # The tarball must match the release's own checksum list before anything in it runs.
-          sha256sum -c --ignore-missing "gitleaks_${VERSION}_checksums.txt"
+          # The tarball must match the digest pinned above, taken from the GitHub release API, before anything in it runs.
+          echo "$SHA256  gitleaks_${VERSION}_linux_x64.tar.gz" | sha256sum -c -
           tar xzf "gitleaks_${VERSION}_linux_x64.tar.gz" gitleaks
           ./gitleaks git --redact --verbose --log-opts="--all" .
 
@@ -315,19 +364,9 @@ jobs:
       # icons.sh runs the Tauri CLI through npx.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26
+          node-version-file: .nvmrc
       - name: Install the renderer
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends librsvg2-bin
-      # Before rendering: the Saltcellar-era app/icons/icon.svg is the marker of icons that predate the Salted mark.
-      # tauri icon never writes an SVG, so the render below cannot hide it.
-      - name: Are the committed icons still Saltcellar's?
-        id: legacy
-        run: |
-          if grep -qs 'Saltcellar' app/icons/icon.svg; then
-            echo "legacy=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "legacy=false" >> "$GITHUB_OUTPUT"
-          fi
       - name: Render the icons
         run: bash scripts/icons.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -343,8 +382,6 @@ jobs:
       # sizes the app does not ship. icon.icns is left out: the same render gives the same size but different
       # bytes each run (seen in run 47616192612), and its images are the PNGs checked here.
       - name: The committed app icons match the render
-        env:
-          LEGACY: ${{ steps.legacy.outputs.legacy }}
         run: |
           set -- app/icons/32x32.png app/icons/128x128.png app/icons/128x128@2x.png app/icons/icon.png \
             app/icons/icon.ico
@@ -353,10 +390,6 @@ jobs:
             exit 0
           fi
           git diff --stat -- "$@"
-          if [ "$LEGACY" = true ]; then
-            echo "::warning::app/icons still holds the old Saltcellar icons. Download the salted-icons artifact of this run, copy app/icons/ over the repo's, delete app/icons/icon.svg and icon-small.svg if unused, and commit. Until then this step only warns."
-            exit 0
-          fi
           echo "::error::app/icons differs from what scripts/icons.sh renders from assets/brand/salted/icon.svg. Commit the salted-icons artifact's app/icons/."
           exit 1
 
@@ -364,7 +397,7 @@ jobs:
   # It fails if any job failed or was cancelled; a job skipped on purpose passes.
   ci-ok:
     if: always()
-    needs: [changes, gate, platforms, deny, fuzz, e2e, bench, build, signer, secrets, icons]
+    needs: [changes, gate, platforms, deny, fuzz, e2e, bench, build, signer, secrets, icons, site]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

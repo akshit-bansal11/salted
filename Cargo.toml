@@ -11,7 +11,7 @@ rust-version = "1.92"
 license = "MIT"
 repository = "https://github.com/akshit-bansal11/salted"
 homepage = "https://makeitsalted.com"
-authors = ["Akshit Bansal <support@makeitsalted.app>"]
+authors = ["Akshit Bansal <support@makeitsalted.com>"]
 
 # Every version below was read from crates.io (aes-gcm and hkdf on
 # 2026-12-06, the rest on 2026-12-05); docs/DESIGN.md

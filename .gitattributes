@@ -1,3 +1,7 @@
 * text=auto eol=lf
 *.ico binary
 *.png binary
+*.salted binary
+*.icns binary
+*.gif binary
+*.mp4 binary

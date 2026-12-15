@@ -1,6 +1,6 @@
 # Getting help with Salted
 
-- **Email:** support@makeitsalted.app
+- **Email:** support@makeitsalted.com
 - **Website:** https://makeitsalted.com
 - **A bug:** open an issue from a template: https://github.com/akshit-bansal11/salted/issues/new/choose
 - **A security hole:** report it privately: https://github.com/akshit-bansal11/salted/security/advisories/new
