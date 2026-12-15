@@ -1,105 +1,58 @@
 "use client";
 
-import {
-  AnimatePresence,
-  type MotionProps,
-  motion,
-  type UseInViewOptions,
-  useInView,
-  type Variants,
-} from "motion/react";
-import { useRef } from "react";
+import { motion, useInView } from "motion/react";
+import { useRef, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
 
-type MarginType = UseInViewOptions["margin"];
+/** Never notifies: the value flips once, when hydration swaps the snapshot. */
+const subscribe = () => () => {};
 
-interface BlurFadeProps extends MotionProps {
-  children: React.ReactNode;
-  className?: string;
-  variant?: {
-    hidden: { y: number };
-    visible: { y: number };
-  };
-  duration?: number;
-  delay?: number;
-  offset?: number;
-  direction?: "up" | "down" | "left" | "right";
-  inView?: boolean;
-  inViewMargin?: MarginType;
-  blur?: string;
-}
-
-const getFilter = (v: Variants[string]) =>
-  typeof v === "function" ? undefined : v.filter;
-
+/**
+ * A short lift and fade, once, when the block scrolls into view. The server and the
+ * first client render show the block as it is (opacity 1, no blur), so the page is
+ * readable with no JavaScript and before it arrives; only after mount is a block that
+ * is still off screen tucked away to be revealed.
+ */
 export function BlurFade({
   children,
   className,
-  variant,
-  duration = 0.4,
-  delay = 0,
-  // The site's defaults: a short lift into place, once, when the block scrolls into
-  // view. This replaced the site's own Reveal, which did the same without the blur.
+  duration = 0.3,
   offset = 8,
-  direction = "up",
-  inView = true,
-  inViewMargin = "-50px",
-  blur = "6px",
-  ...props
-}: BlurFadeProps) {
+}: {
+  children: React.ReactNode;
+  className?: string;
+  duration?: number;
+  offset?: number;
+}) {
   const ref = useRef(null);
-  const inViewResult = useInView(ref, { once: true, margin: inViewMargin });
-  const isInView = !inView || inViewResult;
-  const defaultVariants: Variants = {
-    hidden: {
-      [direction === "left" || direction === "right" ? "x" : "y"]:
-        direction === "right" || direction === "down" ? -offset : offset,
-      opacity: 0,
-      filter: `blur(${blur})`,
-    },
-    visible: {
-      [direction === "left" || direction === "right" ? "x" : "y"]: 0,
-      opacity: 1,
-      filter: `blur(0px)`,
-    },
-  };
-  const combinedVariants = variant ?? defaultVariants;
-
-  const hiddenFilter = getFilter(combinedVariants.hidden);
-  const visibleFilter = getFilter(combinedVariants.visible);
-
-  const shouldTransitionFilter =
-    hiddenFilter != null && visibleFilter != null && hiddenFilter !== visibleFilter;
+  const inView = useInView(ref, { once: true, margin: "-50px" });
+  const mounted = useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
+  const shown = !mounted || inView;
 
   return (
-    <AnimatePresence>
-      <motion.div
-        ref={ref}
-        initial="hidden"
-        animate={isInView ? "visible" : "hidden"}
-        exit="hidden"
-        variants={combinedVariants}
-        transition={{
-          delay: 0.04 + delay,
-          duration,
-          ease: "easeOut",
-          ...(shouldTransitionFilter ? { filter: { duration } } : {}),
-        }}
-        // Under prefers-reduced-motion nothing moves or blurs: these override the
-        // inline styles motion writes, so the content is simply there. Done in CSS,
-        // not with useReducedMotion, because the server cannot know the preference:
-        // a hook would render different markup on the client, and React does not
-        // repair a mismatched style on hydration, so the content stayed invisible.
-        // "blur-fade" lets the root layout's <noscript> style show the content when no script runs.
-        className={cn(
-          "blur-fade",
-          className,
-          "motion-reduce:opacity-100! motion-reduce:filter-none! motion-reduce:transform-none!",
-        )}
-        {...props}
-      >
-        {children}
-      </motion.div>
-    </AnimatePresence>
+    <motion.div
+      ref={ref}
+      initial={false}
+      animate={
+        shown
+          ? { y: 0, opacity: 1, filter: "blur(0px)" }
+          : { y: offset, opacity: 0, filter: "blur(6px)" }
+      }
+      // Hiding is instant (nothing is seen leaving); only the reveal is timed.
+      transition={shown ? { duration, ease: "easeOut" } : { duration: 0 }}
+      // Under prefers-reduced-motion nothing moves or blurs: these override the
+      // inline styles motion writes, so the content is simply there. Done in CSS,
+      // not with useReducedMotion, so the server and client markup stay identical.
+      className={cn(
+        className,
+        "motion-reduce:opacity-100! motion-reduce:filter-none! motion-reduce:transform-none!",
+      )}
+    >
+      {children}
+    </motion.div>
   );
 }
