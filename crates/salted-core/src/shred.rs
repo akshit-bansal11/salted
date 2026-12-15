@@ -134,7 +134,7 @@ fn shred_file(
         .map_err(step("write the overwritten file to disk"))?;
     file.set_len(0).map_err(step("empty the original file"))?;
     file.sync_all()
-        .map_err(step("write the emptied file to disk"))?;
+        .map_err(|err| Error::Emptied(format!("{NOT_DELETED} {err}")))?;
     let removed = imp::remove(path, &folder, &file)
         .map_err(|err| Error::Emptied(format!("{NOT_DELETED} {err}")));
     // The file closes (on Windows: is deleted) while its folder is still
