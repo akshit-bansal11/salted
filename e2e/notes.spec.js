@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { openVault, skipTime, UNDO_MS, unlock } from "./harness.js";
+import { MASTER, openVault, skipTime, UNDO_MS, unlock } from "./harness.js";
 
 const NOTES = [
   ["Router", "admin password is on the sticker"],
@@ -209,6 +209,7 @@ test("export asks first, and Cancel exports nothing", async ({ page }) => {
   await expect(dialog).toContainText(
     "The file will not be encrypted. Anyone who can open it can read it.",
   );
+  await dialog.getByLabel("Master password").fill(MASTER);
   await dialog.getByRole("button", { name: "Save as plain text" }).click();
   await expect(dialog).toBeHidden();
   await expect
@@ -222,6 +223,23 @@ test("export asks first, and Cancel exports nothing", async ({ page }) => {
   await expect(dialog).toBeHidden();
   expect(await exported()).toHaveLength(1);
   expect((await calls(page)).filter((c) => c === "export_note_plain")).toHaveLength(1);
+});
+
+test("export asks for the master password again and writes nothing on a wrong one", async ({
+  page,
+}) => {
+  await openVault(page, { notes: NOTES });
+  await openNote(page, "Router");
+  await page.getByRole("button", { name: "Export as plain text" }).click();
+  const dialog = page.getByRole("dialog", { name: "Save as plain text?" });
+
+  await dialog.getByRole("button", { name: "Save as plain text" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Enter your master password.");
+
+  await dialog.getByLabel("Master password").fill("not the master password");
+  await dialog.getByRole("button", { name: "Save as plain text" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("That password is not right.");
+  expect(await page.evaluate(() => window.__fake.exported)).toEqual([]);
 });
 
 test("delete asks first, then removes the note", async ({ page }) => {
@@ -363,6 +381,7 @@ test("export cancelled at the Save dialog shows no error and no message", async 
   });
   await page.getByRole("button", { name: "Export as plain text" }).click();
   const dialog = page.getByRole("dialog", { name: "Save as plain text?" });
+  await dialog.getByLabel("Master password").fill(MASTER);
   await dialog.getByRole("button", { name: "Save as plain text" }).click();
   await expect(dialog).toBeHidden();
   await expect.poll(() => calls(page)).toContain("export_note_plain");

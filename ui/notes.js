@@ -3,9 +3,18 @@
 // on the Rust side until it is opened.
 
 import * as api from "./api.js";
-import { confirmDialog, modal } from "./dialogs.js";
+import { askDialog, confirmDialog, modal } from "./dialogs.js";
 import { alertLine, button, h, run, uid } from "./dom.js";
-import { dateOf, formatDate, hooks, say, sayError, state, visibleNotes } from "./state.js";
+import {
+  dateOf,
+  formatDate,
+  hooks,
+  MASTER_FIELD,
+  say,
+  sayError,
+  state,
+  visibleNotes,
+} from "./state.js";
 import { commitPending, deferDelete, UNDO_NOTE } from "./undo.js";
 
 /** The core's limit on a note's text: 1 MiB of UTF-8. */
@@ -533,26 +542,28 @@ async function exportNote() {
     return;
   }
   const id = open.id;
-  const ok = await confirmDialog({
-    title: "Save as plain text?",
-    message: "The file will not be encrypted. Anyone who can open it can read it.",
-    confirmLabel: "Save as plain text",
-  });
-  if (!ok || open?.id !== id) return;
-  // The file holds what the vault holds, so the latest edits go in first.
-  if (!(await flush())) {
-    sayError("This note has changes that are not saved, so it was not exported.");
-    return;
-  }
   const session = state.session;
-  try {
-    const saved = await api.exportNotePlain(id);
-    if (session !== state.session) return;
-    const title = notesInfo().find((note) => note.id === id)?.title ?? "";
-    if (saved) say(`Saved “${title}” as a plain text file.`);
-  } catch (err) {
-    if (session === state.session) sayError(api.messageOf(err));
-  }
+  const out = { saved: false };
+  const ok = await askDialog({
+    title: "Save as plain text?",
+    intro:
+      "The file will not be encrypted. Anyone who can open it can read it. Enter your master password to go on, then choose where to save it.",
+    fields: [MASTER_FIELD],
+    submitLabel: "Save as plain text",
+    busyLabel: "Exporting…",
+    work: async ([master = ""]) => {
+      if (!master) throw new Error("Enter your master password.");
+      if (open?.id !== id) throw new Error("The note was closed, so it was not exported.");
+      // The file holds what the vault holds, so the latest edits go in first.
+      if (!(await flush())) {
+        throw new Error("This note has changes that are not saved, so it was not exported.");
+      }
+      out.saved = await api.exportNotePlain(id, master);
+    },
+  });
+  if (!ok || !out.saved || session !== state.session) return;
+  const title = notesInfo().find((note) => note.id === id)?.title ?? "";
+  say(`Saved “${title}” as a plain text file.`);
 }
 
 async function deleteNote() {

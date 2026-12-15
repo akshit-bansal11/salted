@@ -436,15 +436,16 @@ fn main() {
         //   save, delete_key, delete_project,
         //   read_note, create_note, update_note,
         //   delete_note, search_notes,
-        //   import_text_file, export_note_plain
+        //   import_text_file
         //   shred_imported                        unlocked session; only the
         //                                         file this side remembered
         //   forget_imported                       none: only forgets a path
         //   confirm_recovery                      none: no unlocked session; clears
         //                                         the unconfirmed-key flag only when
         //                                         the token names that key
-        //   export_backup, change_master,         unlocked session and the
-        //   set_recovery, truncate                master password asked again
+        //   export_backup, export_note_plain,     unlocked session and the
+        //   change_master, set_recovery,          master password asked again
+        //   truncate
         .invoke_handler(tauri::generate_handler![
             commands::vault::status,
             commands::vault::check_password,

@@ -269,9 +269,10 @@ export const shredImported = () => call("shred_imported", {});
 export const forgetImported = () => call("forget_imported", {});
 /**
  * @param {string} id
+ * @param {string} master
  * @returns {Promise<boolean>} false when the person cancelled the Save dialog
  */
-export const exportNotePlain = (id) => call("export_note_plain", { id });
+export const exportNotePlain = (id, master) => call("export_note_plain", { id, master });
 
 /**
  * @template T

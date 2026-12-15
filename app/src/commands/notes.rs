@@ -9,7 +9,7 @@ use crate::{
     AppState, Pending, blocking, dialog,
     dto::{self, Created, Failure, Imported, NoteText, Snapshot},
     file_dialog::Purpose,
-    mutate, mutate_with,
+    mutate, mutate_with, verified,
 };
 
 const NOTHING_TO_SHRED: &str = "Nothing to delete: the imported file is no longer remembered.";
@@ -180,17 +180,19 @@ pub fn forget_imported(state: State<'_, AppState>) {
     state.lock().imported = None;
 }
 
-/// Asks where to save, then writes the note's text unencrypted; the page
-/// has warned first. `false` when cancelled. A place inside the data folder
-/// is refused, as for a backup.
+/// Asks for the master password again, then where to save, then writes the
+/// note's text unencrypted; the page has warned first. `false` when
+/// cancelled. A place inside the data folder is refused, as for a backup.
 #[tauri::command]
 pub async fn export_note_plain(
     app: AppHandle,
     window: WebviewWindow,
     id: String,
+    master: String,
 ) -> Result<bool, Failure> {
     let handle = app.clone();
     blocking(app, move |state| {
+        verified(state, &master)?;
         // Not held across the dialog.
         let suggested = dto::note_file_name(&state.lock().session()?.note(&id)?.title);
         let Some(dest) = dialog(&handle, window, Purpose::SaveNote, suggested)? else {
