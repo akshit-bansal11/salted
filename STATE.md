@@ -1,10 +1,10 @@
 # STATE.md — Salted
 
-Snapshot, rewritten in place. Last updated 2026-12-15 (house-rules audit merged).
+Snapshot, rewritten in place. Last updated 2026-12-15 (1.0.0 release prepared).
 
 ## Where it stands
 
-- **Salted 1.0.0, rebuilt from scratch, not released.** The owner said on 2026-12-09 to build the app fully before any release: no `salted-v*` tag until then. Release key made by the owner 2026-12-09 (public half in `crates/salted-core/release-key.pub`, secret in the `release` environment as `SALTED_SIGNING_KEY`).
+- **Salted 1.0.0, release under way.** On 2026-12-15 the owner confirmed the Windows build of `main` at `7ffdc80` works and asked for the release; `CHANGELOG.md` dates 1.0.0 2026-12-15, then `salted-v1.0.0` is tagged and `release.yml` drafts the release for the owner to approve and publish. Release key made by the owner 2026-12-09 (public half in `crates/salted-core/release-key.pub`, secret in the `release` environment as `SALTED_SIGNING_KEY`).
 - 2026-12-10: the repository was deleted and created again with all of the above as one commit on `main` (DECISIONS.md). All work since goes through pull requests.
 - Stack (recorded in `TECH-STACK.md`): Rust workspace (`crates/salted-core`, `crates/salted-sign`, `app` on Tauri 2.13), plain-JS page in `ui/`, static site in `site/`. Design: `docs/DESIGN.md`. Theme "Rock Salt" in both `ui/app.css` and `site/app/globals.css` (DECISIONS.md).
 - CI on the same tree before the recreation (old repository, commit a0a42c2): every job green, `ci-ok` included, on Windows, macOS and Linux, page journeys in Chromium and WebKit.
@@ -26,9 +26,9 @@ Snapshot, rewritten in place. Last updated 2026-12-15 (house-rules audit merged)
 
 ## Not verified
 
-- The page is driven in Chromium and WebKit by `e2e/` against a fake Rust side (`e2e/fake-tauri.js`). The real Windows app was tried by the owner on 2026-12-10 (migration, unlock, lock, notes); the rest of the screens only against the fake (`OPEN_ITEMS.md`).
+- The page is driven in Chromium and WebKit by `e2e/` against a fake Rust side (`e2e/fake-tauri.js`). The real Windows app was checked by hand by the owner on 2026-12-10 (migration, unlock, lock, notes) and on 2026-12-15 (create, recover, add/edit/delete, Undo, shortcut switch, generator, idle lock, export, restore, check a download).
 - macOS and Linux builds not run on hardware.
-- `release.yml` has never run: it needs the release key (`OPEN_ITEMS.md`).
+- `release.yml` has not run before `salted-v1.0.0`.
 
 ## Housekeeping on CI
 
