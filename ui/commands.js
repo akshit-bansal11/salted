@@ -4,6 +4,7 @@
 
 import { hooks, singleKeyShortcuts, state } from "./state.js";
 import { openPalette, openSettings, openShortcuts } from "./tools.js";
+import { canUndo, undoPending } from "./undo.js";
 
 /** @typedef {import("./tools.js").Command} Command */
 
@@ -97,6 +98,16 @@ export const commands = [
     palette: true,
     match: (e) => chord(e, "l"),
     run: () => void hooks.lock(),
+  },
+  {
+    id: "undo-delete",
+    label: "Undo delete",
+    keys: ["Mod", "Z"],
+    group: "Vault",
+    palette: true,
+    // In a text field Ctrl+Z stays the field's own undo.
+    match: (e) => chord(e, "z") && canUndo() && !inField(e),
+    run: () => undoPending(),
   },
   // Notes have no shortcuts of their own: the palette and the Notes view's buttons reach them.
   {

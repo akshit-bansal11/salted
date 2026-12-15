@@ -26,8 +26,6 @@
   --on-negative: #ffffff;
   --negative-bg: #ffedea;
   --negative-fg: #831c1e;
-  --positive-bg: #dcfae5;
-  --positive-fg: #04250e;
   --warning-bg: #fffbeb;
   --warning-fg: #92400e;
   --brand: #f6c24b;
@@ -102,8 +100,6 @@
     --on-negative: #131416;
     --negative-bg: #3b1517;
     --negative-fg: #ffb4ae;
-    --positive-bg: #0f2e1a;
-    --positive-fg: #a7f0c0;
     --warning-bg: #33240a;
     --warning-fg: #f9d48a;
     --scrim: rgb(0 0 0 / 55%);
@@ -163,7 +159,7 @@ h1 {
   font-weight: 600;
 }
 
-main:focus,
+main:focus:not(:focus-visible),
 h1:focus {
   outline: none;
 }
@@ -306,8 +302,10 @@ kbd {
     color var(--fast);
 }
 
-.btn:hover {
-  background: var(--raised);
+@media (hover: hover) {
+  .btn:hover {
+    background: var(--raised);
+  }
 }
 
 .btn:active {
@@ -328,7 +326,13 @@ kbd {
   color: inherit;
 }
 
-.btn-primary:hover,
+@media (hover: hover) {
+  .btn-primary:hover {
+    border-color: var(--accent);
+    background: var(--primary-hover);
+  }
+}
+
 .btn-primary:active {
   border-color: var(--accent);
   background: var(--primary-hover);
@@ -340,7 +344,13 @@ kbd {
   color: var(--on-negative);
 }
 
-.btn-danger:hover,
+@media (hover: hover) {
+  .btn-danger:hover {
+    border-color: var(--negative-hover);
+    background: var(--negative-hover);
+  }
+}
+
 .btn-danger:active {
   border-color: var(--negative-hover);
   background: var(--negative-hover);
@@ -352,7 +362,12 @@ kbd {
   color: var(--negative);
 }
 
-.btn-danger-outline:hover,
+@media (hover: hover) {
+  .btn-danger-outline:hover {
+    background: var(--negative-bg);
+  }
+}
+
 .btn-danger-outline:active {
   background: var(--negative-bg);
 }
@@ -395,8 +410,10 @@ kbd {
   transition: text-decoration-color var(--fast);
 }
 
-.link:hover {
-  text-decoration-color: currentColor;
+@media (hover: hover) {
+  .link:hover {
+    text-decoration-color: currentColor;
+  }
 }
 
 /* ---- Forms --------------------------------------------------------------------------- */
@@ -746,9 +763,11 @@ input[aria-invalid="true"] {
   transition: background-color var(--fast);
 }
 
-.project:hover,
-.side-row:hover {
-  background: var(--frame-hover);
+@media (hover: hover) {
+  .project:hover,
+  .side-row:hover {
+    background: var(--frame-hover);
+  }
 }
 
 /* The selected project, note and palette item carry the same 2px accent bar as a key row. */
@@ -921,6 +940,7 @@ input[aria-invalid="true"] {
   min-height: 0;
   overflow: auto;
   padding: 0 var(--gutter) var(--gutter);
+  scroll-padding-top: var(--control-height);
 }
 
 /* The shortcut list's table, here so the keys table's stronger row rules come after it. */
@@ -990,8 +1010,10 @@ input[aria-invalid="true"] {
   transition: background-color var(--fast);
 }
 
-.keys tbody tr:hover {
-  background: var(--raised);
+@media (hover: hover) {
+  .keys tbody tr:hover {
+    background: var(--raised);
+  }
 }
 
 .keys tbody tr:focus-visible {
@@ -1138,8 +1160,10 @@ input[aria-invalid="true"] {
   transition: background-color var(--fast);
 }
 
-.note-item:hover {
-  background: var(--raised);
+@media (hover: hover) {
+  .note-item:hover {
+    background: var(--raised);
+  }
 }
 
 .note-item[aria-current="true"] {
@@ -1244,8 +1268,10 @@ input[aria-invalid="true"] {
   cursor: default;
 }
 
-.menu-item:hover {
-  background: var(--raised);
+@media (hover: hover) {
+  .menu-item:hover {
+    background: var(--raised);
+  }
 }
 
 .menu-item-danger,
@@ -1718,6 +1744,22 @@ input[aria-invalid="true"] {
   .dialog[open],
   .vault.nav-open .sidebar {
     animation-name: fade-in;
+  }
+}
+
+/* Forced colours drop box-shadow, so the selected-item bar becomes an outline. */
+@media (forced-colors: active) {
+  .project[aria-current="true"],
+  .note-item[aria-current="true"],
+  .palette-item[aria-selected="true"],
+  .keys tbody tr:focus-within > th {
+    box-shadow: none;
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .track-fill {
+    background: Highlight;
   }
 }
 

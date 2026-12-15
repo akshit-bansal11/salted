@@ -6,7 +6,7 @@ import * as api from "./api.js";
 import { confirmDialog, modal } from "./dialogs.js";
 import { alertLine, button, h, run, uid } from "./dom.js";
 import { dateOf, formatDate, hooks, say, sayError, state, visibleNotes } from "./state.js";
-import { commitPending, deferDelete } from "./undo.js";
+import { commitPending, deferDelete, UNDO_NOTE } from "./undo.js";
 
 /** The core's limit on a note's text: 1 MiB of UTF-8. */
 const MAX_NOTE_BYTES = 1024 * 1024;
@@ -564,7 +564,7 @@ async function deleteNote() {
   const title = notesInfo().find((note) => note.id === id)?.title ?? view.title.value.trim();
   const ok = await confirmDialog({
     title: `Delete “${title}”?`,
-    message: "This removes it from the vault and its backup. It cannot be undone.",
+    message: `This removes it from the vault and its backup. ${UNDO_NOTE}`,
     confirmLabel: "Delete note",
     danger: true,
   });

@@ -106,7 +106,6 @@ export function revealToggle(secret, name) {
   /** @param {boolean} shown */
   const paint = (shown) => {
     const label = `${shown ? "Hide" : "Show"} ${name}`;
-    toggle.setAttribute("aria-pressed", String(shown));
     toggle.setAttribute("aria-label", label);
     toggle.title = label;
     toggle.replaceChildren(icon(shown ? "eye-off" : "eye"));

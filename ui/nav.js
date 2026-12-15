@@ -20,10 +20,17 @@ import {
   visibleNotes,
 } from "./state.js";
 import { commitPending } from "./undo.js";
-import { setActiveKey, view } from "./view.js";
+import { activeKey, setActiveKey, view } from "./view.js";
 
 /** The Notes view is shown in place of the key table. */
 let notesShown = false;
+
+/**
+ * Where each project was left: its scroll position, search and active row (UX-37). Key names
+ * only, and forgotten when the vault screen is rebuilt.
+ * @type {Map<string, { scrollTop: number, filter: string, activeKey: string }>}
+ */
+const left = new Map();
 
 /** @returns {boolean} whether the Notes view is showing */
 export const isNotesShown = () => notesShown;
@@ -31,6 +38,7 @@ export const isNotesShown = () => notesShown;
 /** The vault screen was rebuilt: the key table is showing again. */
 export function resetNav() {
   notesShown = false;
+  left.clear();
 }
 
 function paintProjects() {
@@ -125,6 +133,8 @@ export function setNav(open) {
 /** @param {string} name */
 export function switchTo(name) {
   if (!view) return;
+  const wrap = view.root.querySelector(".table-wrap");
+  const fromTable = !notesShown;
   if (notesShown) {
     setNotesShown(false);
     if (sameName(name, state.project)) return;
@@ -135,11 +145,20 @@ export function switchTo(name) {
     state.editing = null;
     view.editRow = null;
   }
+  if (fromTable) {
+    left.set(state.project.toLowerCase(), {
+      scrollTop: wrap?.scrollTop ?? 0,
+      filter: state.filter,
+      activeKey,
+    });
+  }
   state.project = projectNames().find((candidate) => sameName(candidate, name)) ?? name;
-  state.filter = "";
-  view.search.value = "";
-  setActiveKey("");
+  const back = left.get(state.project.toLowerCase());
+  state.filter = back?.filter ?? "";
+  view.search.value = state.filter;
+  setActiveKey(back?.activeKey ?? "");
   paintAll();
+  if (wrap) wrap.scrollTop = back?.scrollTop ?? 0;
 }
 
 // Same rule as Rust char::is_alphanumeric in crates/salted-core/src/names.rs: Unicode Alphabetic

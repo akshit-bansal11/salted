@@ -23,7 +23,7 @@ import {
   state,
   visibleRows,
 } from "./state.js";
-import { commitPending, deferDelete } from "./undo.js";
+import { commitPending, deferDelete, UNDO_NOTE } from "./undo.js";
 import { activeKey, setActiveKey, view } from "./view.js";
 
 // ---- Rows ---------------------------------------------------------------------------------
@@ -102,7 +102,7 @@ function rowEl(row) {
     menuItem("pencil", "Edit", `Edit ${row.key}`, "edit"),
     menuItem("trash", "Delete", `Delete ${row.key}`, "delete"),
   );
-  const more = iconButton("more", `More actions for ${row.key}`, { title: "Edit or delete" });
+  const more = iconButton("more", `More actions for ${row.key}`);
   more.setAttribute("popovertarget", menu.id);
   more.addEventListener("click", () => placeMenu(menu, more));
   tr.append(
@@ -391,7 +391,7 @@ async function startEdit(row) {
 async function deleteRow(row) {
   const ok = await confirmDialog({
     title: `Delete ${row.key}?`,
-    message: `This deletes ${row.key} from the project ${row.project}. It cannot be undone.`,
+    message: `This deletes ${row.key} from the project ${row.project}. ${UNDO_NOTE}`,
     confirmLabel: `Delete ${row.key}`,
     danger: true,
   });

@@ -9,9 +9,14 @@ import { byId, hooks, say, sayError, state } from "./state.js";
 /** How long a delete can be undone. */
 export const UNDO_MS = 10_000;
 
+/** The confirm dialogs and the status line say how long Undo lasts from the same number. */
+export const UNDO_NOTE = `You can undo for ${UNDO_MS / 1000} seconds.`;
+
 /**
- * @typedef {{ name: string, timer: number, session: number, commit: () => Promise<void>,
- *   restore: () => void, done: Promise<void> | null }} Pending
+ * `left` is the time still to wait; `since` is when the timer last started, 0 while it is
+ * held because the pointer or focus is on the Undo line.
+ * @typedef {{ name: string, timer: number, left: number, since: number, session: number,
+ *   commit: () => Promise<void>, restore: () => void, done: Promise<void> | null }} Pending
  */
 
 /** @type {Pending | null} */
@@ -57,6 +62,34 @@ export function commitPending() {
   return p.done;
 }
 
+/** @returns {boolean} whether a delete is waiting and can still be undone */
+export const canUndo = () => pending !== null && pending.done === null;
+
+/** @param {Pending} p */
+function arm(p) {
+  p.since = Date.now();
+  p.timer = window.setTimeout(() => void commitPending(), p.left);
+}
+
+/** Stops the clock while the person is reaching for Undo (WCAG 2.2.1). */
+function hold() {
+  const p = pending;
+  if (!p || p.done || p.since === 0) return;
+  clearTimeout(p.timer);
+  p.left -= Date.now() - p.since;
+  p.since = 0;
+}
+
+/** @param {FocusEvent | PointerEvent} event */
+function resume(event) {
+  const p = pending;
+  const line = byId("undo");
+  const to = event.type === "focusout" ? event.relatedTarget : document.activeElement;
+  if (!p || p.done || p.since !== 0) return;
+  if (line.matches(":hover") || (to instanceof Node && line.contains(to))) return;
+  arm(p);
+}
+
 /** Takes the waiting delete back. */
 export function undoPending() {
   const p = pending;
@@ -85,15 +118,23 @@ export async function deferDelete({ kind, id, project = "", name, commit, restor
     commit,
     restore,
     done: null,
-    timer: window.setTimeout(() => void commitPending(), UNDO_MS),
+    timer: 0,
+    left: UNDO_MS,
+    since: 0,
   };
+  arm(pending);
   state.hidden = { kind, id, project };
   byId("undo-text").textContent = `Deleted ${name} · `;
   byId("undo").hidden = false;
   repaint();
+  say(`Deleted ${name}. ${UNDO_NOTE} Press Ctrl+Z to undo.`);
 }
 
 byId("undo-btn").addEventListener("click", undoPending);
+byId("undo").addEventListener("pointerenter", hold);
+byId("undo").addEventListener("focusin", hold);
+byId("undo").addEventListener("pointerleave", resume);
+byId("undo").addEventListener("focusout", resume);
 
 /** Names only, never a value: deletes the vault locked before it could receive. */
 const dropped = /** @type {string[]} */ ([]);
