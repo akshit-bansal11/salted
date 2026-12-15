@@ -23,10 +23,9 @@ mod vault;
 pub use error::{Error, Result};
 pub use generator::{Charsets, MAX_LENGTH, MIN_LENGTH, generate as generate_password};
 pub use notes::{MAX_TEXT_BYTES, MAX_TITLE_CHARS, Note, NoteInfo};
-pub use password::check_new as check_new_password;
 pub use shred::{FileStamp, read_text_file};
 pub use store::Store;
-pub use vault::{ChangeKind, Entry, IssuedKey, NewVault, RecoveryKey, Session};
+pub use vault::{ChangeKind, Entry, IssuedKey, NewVault, RecoveryKey, Session, check_new_master};
 
 /// Entry points for the fuzz targets and benchmarks. Not part of the app's API.
 #[doc(hidden)]

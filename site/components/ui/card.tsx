@@ -41,7 +41,7 @@ function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-description"
-      className={cn("text-dim text-[0.9375rem] leading-relaxed", className)}
+      className={cn("text-dim text-body-sm leading-relaxed", className)}
       {...props}
     />
   );

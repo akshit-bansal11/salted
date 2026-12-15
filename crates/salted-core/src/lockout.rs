@@ -1,15 +1,19 @@
 //! Backoff and lockout for wrong passwords. It lives next to the vault, so
-//! every process that opens that vault shares one count.
+//! every process that opens that vault shares one count. The backoff after
+//! each wrong attempt is enforced in this process: an attempt before it is
+//! over is refused, not only answered late.
 //!
 //! This stops a person or script hammering the prompt. It is not the real
 //! defence against a stolen file: anyone holding `vault.salted` can skip this
 //! entirely, which is why the key derivation is deliberately expensive.
 
 use std::{
+    collections::BTreeMap,
     fs,
     io::Write,
-    path::Path,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    path::{Path, PathBuf},
+    sync::{Mutex, MutexGuard, PoisonError},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use serde::{Deserialize, Serialize};
@@ -21,6 +25,44 @@ pub(crate) const FILE: &str = "vault.salted.lockout";
 const MAX_FAILS: u32 = 10;
 const LOCKOUT: Duration = Duration::from_secs(15 * 60);
 const BACKOFF_CAP_SECS: u64 = 30;
+
+/// What this process remembers about one data folder. In memory only, so
+/// the file's format is unchanged.
+#[derive(Default)]
+struct Memory {
+    /// When the backoff after the last wrong attempt ends: at most 30 s, so
+    /// a monotonic clock that stops during sleep only ever adds seconds.
+    not_before: Option<Instant>,
+    /// Only while the file could not be saved: what it should hold. Its
+    /// `until` is wall-clock time, like the file's, so a lock kept here ends
+    /// when the file's would have, sleep or not.
+    unsaved: Option<State>,
+}
+
+static MEMORY: Mutex<BTreeMap<PathBuf, Memory>> = Mutex::new(BTreeMap::new());
+
+fn memory() -> MutexGuard<'static, BTreeMap<PathBuf, Memory>> {
+    MEMORY.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The wait this process still imposes on `dir`: the backoff, rounded up
+/// to whole seconds for the message, or a lock that could not be saved,
+/// clamped to `LOCKOUT` from `now` as `clamp_at` clamps the file's.
+fn remembered(dir: &Path, now: u64) -> Option<Duration> {
+    let mut memory = memory();
+    let mine = memory.get_mut(dir)?;
+    let backoff = mine
+        .not_before
+        .map(|end| end.saturating_duration_since(Instant::now()))
+        .filter(|left| !left.is_zero())
+        .map(|left| Duration::from_secs(left.as_millis().div_ceil(1000) as u64));
+    let lock = mine.unsaved.as_mut().and_then(|state| {
+        state.until = state.until.min(now.saturating_add(LOCKOUT.as_secs()));
+        let left = state.until.saturating_sub(now);
+        (left > 0).then(|| Duration::from_secs(left))
+    });
+    backoff.max(lock)
+}
 
 #[derive(Default, Serialize, Deserialize)]
 struct State {
@@ -71,37 +113,51 @@ fn clamp_at(dir: &Path, now: u64) -> Option<Duration> {
     (left > 0).then(|| Duration::from_secs(left))
 }
 
+/// Refuses an attempt while the vault is locked out, or while this
+/// process's backoff after the last wrong attempt is not over.
 /// Call only holding `Store::locked`: it may write the lockout file.
 pub fn check(dir: &Path) -> Result<()> {
-    match clamp_at(dir, now()) {
+    let at = now();
+    match clamp_at(dir, at).max(remembered(dir, at)) {
         Some(remaining) => Err(Error::LockedOut { remaining }),
         None => Ok(()),
     }
 }
 
-/// Records one wrong password and returns the error to show for it.
+/// Records one wrong password and returns the error to show for it. The
+/// next attempt is refused until its wait is over. A count that cannot be
+/// saved still answers `WrongPassword` (or `LockedOut`): the attempt was
+/// wrong, and this process keeps counting, and locking, in memory.
 pub fn fail(dir: &Path) -> Error {
+    let mut memory = memory();
+    let mine = memory.entry(dir.to_path_buf()).or_default();
     let mut state = read(dir);
+    if let Some(unsaved) = &mine.unsaved {
+        state.fails = state.fails.max(unsaved.fails);
+    }
     state.fails = state.fails.saturating_add(1);
     let outcome = if state.fails >= MAX_FAILS {
         state = State {
             fails: 0,
             until: now().saturating_add(LOCKOUT.as_secs()),
         };
+        // The long lock is kept by wall-clock `until`, never by `Instant`.
+        mine.not_before = None;
         Error::LockedOut { remaining: LOCKOUT }
     } else {
+        let wait = backoff(state.fails);
+        mine.not_before = Some(Instant::now() + wait);
         Error::WrongPassword {
             attempts_left: MAX_FAILS - state.fails,
-            wait: backoff(state.fails),
+            wait,
         }
     };
-    match write(dir, &state) {
-        Ok(()) => outcome,
-        Err(err) => err,
-    }
+    mine.unsaved = write(dir, &state).is_err().then_some(state);
+    outcome
 }
 
 pub fn clear(dir: &Path) -> Result<()> {
+    memory().remove(dir);
     match fs::remove_file(dir.join(FILE)) {
         Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err.into()),
         _ => Ok(()),
@@ -171,5 +227,68 @@ mod tests {
         write(dir.path(), &state).unwrap();
 
         assert!(matches!(fail(dir.path()), Error::LockedOut { .. }));
+    }
+
+    #[test]
+    fn an_attempt_before_the_backoff_is_over_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+
+        let Error::WrongPassword { wait, .. } = fail(dir.path()) else {
+            panic!("the first wrong attempt is not a lockout");
+        };
+
+        assert!(matches!(check(dir.path()), Err(Error::LockedOut { .. })));
+        std::thread::sleep(wait);
+        assert!(check(dir.path()).is_ok());
+    }
+
+    /// A folder the count cannot be saved in: the attempt is still wrong,
+    /// and the backoff still holds.
+    #[test]
+    fn a_count_that_cannot_be_saved_is_still_a_wrong_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("missing");
+
+        assert!(matches!(
+            fail(&missing),
+            Error::WrongPassword {
+                attempts_left: 9,
+                ..
+            }
+        ));
+        assert!(matches!(check(&missing), Err(Error::LockedOut { .. })));
+    }
+
+    /// With nowhere to save the count, the tenth wrong attempt still locks.
+    #[test]
+    fn unsaved_failures_still_reach_the_lockout() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("missing");
+
+        for _ in 1..MAX_FAILS {
+            assert!(matches!(fail(&missing), Error::WrongPassword { .. }));
+        }
+
+        assert!(matches!(fail(&missing), Error::LockedOut { .. }));
+        assert!(matches!(check(&missing), Err(Error::LockedOut { .. })));
+    }
+
+    /// The long lock lives in the file's wall-clock `until` only: once that
+    /// has passed (here, set back by hand), attempts are taken again.
+    #[test]
+    fn the_lock_ends_when_the_file_says_it_does() {
+        let dir = tempfile::tempdir().unwrap();
+        for _ in 0..MAX_FAILS {
+            fail(dir.path());
+        }
+        assert!(matches!(check(dir.path()), Err(Error::LockedOut { .. })));
+
+        let over = State {
+            fails: 0,
+            until: now() - 1,
+        };
+        write(dir.path(), &over).unwrap();
+
+        assert!(check(dir.path()).is_ok());
     }
 }

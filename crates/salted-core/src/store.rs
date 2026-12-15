@@ -341,14 +341,26 @@ impl Store {
 
     /// Overwrites `vault.salted.bak` with the vault as it is now, so the
     /// previous version no longer survives beside it.
-    pub(crate) fn forget_backup(&self) -> Result<()> {
-        Ok(copy_durably(&self.vault_path(), &self.dir.join(BACKUP))?)
+    fn forget_backup(&self) -> Result<()> {
+        let staged = stage_copy(&self.vault_path())?;
+        rename_or_remove(&staged, &self.dir.join(BACKUP))?;
+        let _ = sync_dir(&staged);
+        Ok(())
     }
 
-    /// Asks that the `.bak` be dropped at the next successful write, after
-    /// `forget_backup` failed. Best effort: the flag is an empty file.
-    pub(crate) fn forget_backup_later(&self) {
-        let _ = create_private(&self.dir.join(FORGET_BACKUP));
+    /// Asks that the `.bak` be dropped at the next successful write. The
+    /// flag is an empty file, synced so it reaches the disk before the
+    /// write it guards.
+    fn flag_forget_backup(&self) -> Result<()> {
+        let flag = self.dir.join(FORGET_BACKUP);
+        let synced = create_private(&flag)?.sync_all();
+        if let Err(err) = synced {
+            // Not known to be on disk: the write it guards must not go ahead.
+            let _ = fs::remove_file(&flag);
+            return Err(err.into());
+        }
+        let _ = sync_dir(&flag);
+        Ok(())
     }
 
     /// Whether a `.bak` that should be gone (it opens with a retired recovery
@@ -406,12 +418,20 @@ impl Store {
     /// bytes read back from that file before anything else changes: on a
     /// failed check the temporary file is deleted and the vault and its
     /// `.bak` are left exactly as they were.
+    ///
+    /// With `Forget`, the `.bak` is flagged before the vault changes, so a
+    /// crash between the rename and the overwrite of the `.bak` still leaves
+    /// it flagged, and the next write overwrites it.
     pub(crate) fn write(
         &self,
         file: &VaultFile,
         history: History,
         verify: &dyn Fn(&[u8]) -> bool,
     ) -> Result<()> {
+        let flagged = history == History::Forget && !self.backup_forget_pending();
+        if flagged {
+            self.flag_forget_backup()?;
+        }
         let temp = temp_beside(&self.vault_path());
         let written = replace(
             &temp,
@@ -424,23 +444,26 @@ impl Store {
             // Best effort: the temp file holds only ciphertext, but no litter.
             // A crash before this line is swept at the next `locked`.
             let _ = fs::remove_file(&temp);
+            if flagged {
+                // The vault and its `.bak` are as they were: nothing to forget.
+                let _ = fs::remove_file(self.dir.join(FORGET_BACKUP));
+            }
         }
         written?;
         // The new vault is on disk from here on: nothing below may fail the
         // write, or a caller would drop a recovery key the vault now needs.
-        if history == History::Forget || self.backup_forget_pending() {
-            if self.forget_backup().is_ok() {
-                let _ = fs::remove_file(self.dir.join(FORGET_BACKUP));
-            } else {
-                self.forget_backup_later();
-            }
+        // A failed overwrite leaves the flag for the next write.
+        if self.backup_forget_pending() && self.forget_backup().is_ok() {
+            let _ = fs::remove_file(self.dir.join(FORGET_BACKUP));
         }
         Ok(())
     }
 }
 
-/// Writes `bytes` to `temp`, checks them, keeps the old vault as `backup`,
-/// and renames `temp` over `vault`. An error means `vault` is unchanged.
+/// Writes `bytes` to `temp`, checks them, renames a copy of the old vault
+/// over `backup`, then `temp` over `vault`. An error means `vault` is
+/// unchanged. A `backup` that cannot be replaced keeps an older version and
+/// does not fail the write.
 fn replace(
     temp: &Path,
     vault: &Path,
@@ -459,14 +482,39 @@ fn replace(
             "The vault was not saved: the new file did not read back correctly. Nothing was changed.",
         ));
     }
+    // The `.bak` is only ever replaced whole, by a rename: never rewritten
+    // in place, where a crash could leave it half old, half new. It lands
+    // before the vault changes, so no crash leaves the previous version
+    // only in a temporary file.
     if vault.is_file() {
-        copy_durably(vault, backup)?;
+        let previous = stage_copy(vault)?;
+        let _ = rename_or_remove(&previous, backup);
     }
     fs::rename(temp, vault)?;
     // Best effort: some file systems (FUSE, SMB) refuse to sync a folder, and
     // the rename has already landed. SQLite ignores the same error.
     let _ = sync_dir(vault);
     Ok(())
+}
+
+/// Copies the vault at `vault` to a synced temporary file beside it, to be
+/// renamed over the `.bak`. Named like the vault's own temporary files, so
+/// one a crash leaves behind is swept at the next `locked`.
+fn stage_copy(vault: &Path) -> std::io::Result<PathBuf> {
+    let temp = temp_beside(vault);
+    let copied = copy_durably(vault, &temp);
+    if copied.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    copied.map(|()| temp)
+}
+
+fn rename_or_remove(temp: &Path, to: &Path) -> std::io::Result<()> {
+    let renamed = fs::rename(temp, to);
+    if renamed.is_err() {
+        let _ = fs::remove_file(temp);
+    }
+    renamed
 }
 
 /// `vault.salted.` then the 16 lower-case hex digits of `temp_beside`, then `.tmp`.
@@ -898,7 +946,7 @@ mod tests {
         let store = Store::at(dir.path());
         fs::write(store.vault_path(), b"old vault").unwrap();
         fs::write(dir.path().join(BACKUP), b"retired backup").unwrap();
-        store.forget_backup_later();
+        store.flag_forget_backup().unwrap();
         assert!(store.backup_forget_pending());
 
         store
@@ -936,6 +984,61 @@ mod tests {
         assert!(store.recovery_unconfirmed());
         assert!(store.confirm_recovery("newer").unwrap());
         assert!(!store.recovery_unconfirmed());
+    }
+
+    /// A hard link to the old `.bak` still reads the old bytes afterwards:
+    /// the `.bak` was replaced by a rename, never rewritten in place.
+    #[test]
+    fn the_backup_is_replaced_whole_never_rewritten_in_place() {
+        for history in [History::Keep, History::Forget] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = Store::at(dir.path());
+            fs::write(store.vault_path(), b"current vault").unwrap();
+            fs::write(dir.path().join(BACKUP), b"older backup").unwrap();
+            let held = dir.path().join("held");
+            fs::hard_link(dir.path().join(BACKUP), &held).unwrap();
+
+            store.write(&a_file_to_write(), history, &|_| true).unwrap();
+
+            let expected = match history {
+                History::Keep => b"current vault".to_vec(),
+                History::Forget => a_file_to_write().encode(),
+            };
+            assert_eq!(fs::read(dir.path().join(BACKUP)).unwrap(), expected);
+            assert_eq!(fs::read(&held).unwrap(), b"older backup");
+            let mut left: Vec<_> = fs::read_dir(dir.path())
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name())
+                .collect();
+            left.sort();
+            assert_eq!(left, ["held", VAULT, BACKUP].map(OsString::from));
+        }
+    }
+
+    /// The flag is on disk before anything replaces the vault (the read-back
+    /// check runs just before the rename), so a crash between the rename and
+    /// the overwrite of the `.bak` leaves the `.bak` flagged.
+    #[test]
+    fn a_forgetting_write_flags_the_backup_before_the_vault_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::at(dir.path());
+        fs::write(store.vault_path(), b"old vault").unwrap();
+        fs::write(dir.path().join(BACKUP), b"retired backup").unwrap();
+        let flagged_first = std::cell::Cell::new(false);
+
+        store
+            .write(&a_file_to_write(), History::Forget, &|_| {
+                flagged_first.set(store.backup_forget_pending());
+                true
+            })
+            .unwrap();
+
+        assert!(flagged_first.get());
+        assert!(!store.backup_forget_pending());
+        assert_eq!(
+            fs::read(dir.path().join(BACKUP)).unwrap(),
+            fs::read(store.vault_path()).unwrap()
+        );
     }
 
     /// Once the rename has landed, a `.bak` that cannot be overwritten (here

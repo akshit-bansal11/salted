@@ -5,18 +5,13 @@ import { cn } from "@/lib/utils";
 interface GridPatternProps extends React.SVGProps<SVGSVGElement> {
   width?: number;
   height?: number;
-  x?: number;
-  y?: number;
   strokeDasharray?: string;
   className?: string;
-  [key: string]: unknown;
 }
 
 export function GridPattern({
   width = 40,
   height = 40,
-  x = -1,
-  y = -1,
   strokeDasharray = "0",
   className,
   ...props
@@ -38,8 +33,8 @@ export function GridPattern({
           width={width}
           height={height}
           patternUnits="userSpaceOnUse"
-          x={x}
-          y={y}
+          x={-1}
+          y={-1}
         >
           <path
             d={`M.5 ${height}V.5H${width}`}

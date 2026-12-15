@@ -140,6 +140,7 @@ dependencies = [
  "cfg-if",
  "cipher",
  "cpufeatures",
+ "zeroize",
 ]
 
 [[package]]
@@ -152,6 +153,7 @@ dependencies = [
  "chacha20",
  "cipher",
  "poly1305",
+ "zeroize",
 ]
 
 [[package]]
@@ -945,6 +947,7 @@ dependencies = [
  "icu_normalizer",
  "libc",
  "ml-dsa",
+ "objc2",
  "objc2-app-kit",
  "objc2-foundation",
  "serde",

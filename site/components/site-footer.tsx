@@ -8,7 +8,7 @@ export function SiteFooter() {
     <footer className="border-line mt-16 border-t">
       <div
         id="support"
-        className="mx-auto flex max-w-[90rem] flex-col gap-4 px-4 py-8 text-[0.9375rem] md:flex-row md:items-center md:justify-between md:px-6"
+        className="mx-auto flex max-w-[90rem] flex-col gap-4 px-4 py-8 text-body-sm md:flex-row md:items-center md:justify-between md:px-6"
       >
         <div>
           <p className="text-lg font-black">Salted</p>
