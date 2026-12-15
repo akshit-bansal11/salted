@@ -135,7 +135,8 @@ fn shred_file(
     after_overwrite(&mut file).map_err(&overwriting)?;
     file.sync_all()
         .map_err(written("write the overwritten file to disk"))?;
-    file.set_len(0).map_err(written("empty the original file"))?;
+    file.set_len(0)
+        .map_err(written("empty the original file"))?;
     file.sync_all()
         .map_err(|err| Error::Emptied(format!("{NOT_DELETED} {err}")))?;
     let removed = imp::remove(path, &folder, &file)
