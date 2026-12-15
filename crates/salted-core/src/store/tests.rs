@@ -141,13 +141,50 @@ fn old_backup() -> Vec<u8> {
     file.encode()
 }
 
+/// The `.bak.orphan-` files in `dir`.
+fn orphans(dir: &Path) -> Vec<PathBuf> {
+    fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.to_string_lossy().contains(".bak.orphan-"))
+        .collect()
+}
+
+/// A damaged old vault is an error naming it, never a folder that looks
+/// empty; its good `.bak` is kept aside once, however often the app starts.
 #[test]
-fn an_old_vault_that_does_not_parse_is_not_copied_in() {
+fn a_damaged_old_vault_is_an_error_and_its_good_backup_is_kept_aside() {
     let (_base, old, mut store) = old_and_new();
     fs::write(old.join(OLD_VAULT), b"not a vault").unwrap();
 
-    store.migrate_from(&old).unwrap();
+    let Err(Error::Corrupt(why)) = store.migrate_from(&old) else {
+        panic!("a damaged old vault is a Corrupt error");
+    };
+    assert!(matches!(store.migrate_from(&old), Err(Error::Corrupt(_))));
 
+    let kept = orphans(store.dir());
+    assert_eq!(kept.len(), 1);
+    assert_eq!(fs::read(&kept[0]).unwrap(), old_backup());
+    assert!(why.contains(&old.join(OLD_VAULT).display().to_string()));
+    assert!(why.contains(&kept[0].display().to_string()));
+    assert!(!store.exists());
+    assert!(!store.dir().join(BACKUP).exists());
+    assert!(!store.dir().join(MIGRATED).exists());
+    assert_eq!(store.migrated_from(), None);
+}
+
+#[test]
+fn a_damaged_old_vault_with_no_backup_is_an_error_that_keeps_nothing() {
+    let (_base, old, mut store) = old_and_new();
+    fs::write(old.join(OLD_VAULT), b"not a vault").unwrap();
+    fs::remove_file(old.join(OLD_BACKUP)).unwrap();
+
+    let Err(Error::Corrupt(why)) = store.migrate_from(&old) else {
+        panic!("a damaged old vault is a Corrupt error");
+    };
+
+    assert!(why.contains(&old.join(OLD_VAULT).display().to_string()));
+    assert!(orphans(store.dir()).is_empty());
     assert!(!store.exists());
     assert!(!store.dir().join(BACKUP).exists());
     assert!(!store.dir().join(MIGRATED).exists());
@@ -201,11 +238,7 @@ fn migrating_keeps_an_orphaned_backup_aside() {
 
     store.migrate_from(&old).unwrap();
 
-    let orphans: Vec<_> = fs::read_dir(store.dir())
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.to_string_lossy().contains(".bak.orphan-"))
-        .collect();
+    let orphans = orphans(store.dir());
     assert_eq!(orphans.len(), 1);
     assert_eq!(fs::read(&orphans[0]).unwrap(), b"newer orphaned backup");
     assert_eq!(fs::read(store.dir().join(BACKUP)).unwrap(), old_backup());

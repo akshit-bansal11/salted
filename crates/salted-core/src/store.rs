@@ -147,8 +147,10 @@ impl Store {
     /// vault and `old_dir` has `vault.saltcellar`, copies it (and its `.bak`)
     /// in as `vault.salted`. Each copy goes to a temporary file, is synced and
     /// renamed, and the vault lands last, so a crash leaves no half vault.
-    /// Only a file that parses as a vault is copied: one that does not is
-    /// skipped, and a vault that does not leaves this folder as it was.
+    /// Only a file that parses as a vault is copied: a `.bak` that does not
+    /// is skipped, and a vault that does not is an error naming it, with its
+    /// `.bak` kept aside when that parses (`keep_old_backup`), so the app
+    /// never offers a new vault in its place.
     /// The old files are only read, never changed or deleted.
     pub fn migrate_from(&mut self, old_dir: &Path) -> Result<()> {
         let old_vault = old_dir.join(OLD_VAULT);
@@ -166,13 +168,14 @@ impl Store {
             if store.exists() {
                 return Ok(false);
             }
+            let old_backup = old_dir.join(OLD_BACKUP);
             let Some(vault) = read_if_vault(&old_vault)? else {
-                return Ok(false);
+                let kept = store.keep_old_backup(&old_backup)?;
+                return Err(old_vault_damaged(&old_vault, kept.as_deref()));
             };
             // A `.bak` with no vault beside it may be the only copy of newer
             // secrets than the old vault: kept aside, never copied over.
             store.keep_orphan_backup()?;
-            let old_backup = old_dir.join(OLD_BACKUP);
             if old_backup.is_file()
                 && let Some(backup) = read_if_vault(&old_backup)?
             {
@@ -274,6 +277,33 @@ impl Store {
         fs::rename(&backup, &kept)?;
         let _ = sync_dir(&kept);
         Ok(Some(kept))
+    }
+
+    /// For an old vault that does not parse: its `.bak` at `old_backup`,
+    /// when that parses, is kept aside here as an orphan
+    /// (`keep_orphan_backup`), never copied in as the vault. An identical
+    /// orphan kept at an earlier start is reused. Call holding the lock.
+    fn keep_old_backup(&self, old_backup: &Path) -> Result<Option<PathBuf>> {
+        if !old_backup.is_file() {
+            return Ok(None);
+        }
+        let Some(backup) = read_if_vault(old_backup)? else {
+            return Ok(None);
+        };
+        let orphan = format!("{BACKUP}.orphan-");
+        for entry in fs::read_dir(&self.dir)?.flatten() {
+            let path = entry.path();
+            let named = entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.starts_with(&orphan));
+            if named && fs::read(&path).is_ok_and(|bytes| bytes == backup) {
+                return Ok(Some(path));
+            }
+        }
+        self.keep_orphan_backup()?;
+        write_atomically(&self.dir.join(BACKUP), &backup, &|_| true)?;
+        self.keep_orphan_backup()
     }
 
     /// Drops the flag files, which describe a vault that is no longer here.
@@ -582,6 +612,26 @@ pub(crate) fn write_atomically(
 fn read_if_vault(path: &Path) -> Result<Option<Vec<u8>>> {
     let bytes = read_vault_file(path)?;
     Ok(VaultFile::parse(&bytes).is_ok().then_some(bytes))
+}
+
+/// An old vault that does not parse, so it was not moved, and the `.bak`
+/// copy kept aside, if there is one.
+fn old_vault_damaged(old_vault: &Path, kept: Option<&Path>) -> Error {
+    let damaged = format!(
+        "The old vault {} is damaged, so it was not moved.",
+        old_vault.display()
+    );
+    Error::Corrupt(match kept {
+        Some(kept) => format!(
+            "{damaged} Its backup reads as a vault and was copied to {}. Move the damaged \
+             vault elsewhere, then restore from that copy.",
+            kept.display()
+        ),
+        None => format!(
+            "{damaged} No backup of it reads as a vault. Move it elsewhere to start Salted \
+             without it."
+        ),
+    })
 }
 
 fn write_and_rename(
