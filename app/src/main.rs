@@ -12,7 +12,10 @@
 //! operation takes the vault's file lock, never the other way round. Work
 //! that needs only the store (create, unlock, recover, restore, the master
 //! password re-ask) runs without the state lock, so a slow unlock in another
-//! window stalls nothing here.
+//! window stalls nothing here. Changing the master password or the recovery
+//! key is the exception: its new Argon2 key is derived holding the state
+//! lock, because it changes the open session, so this window's other
+//! requests wait for it.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
