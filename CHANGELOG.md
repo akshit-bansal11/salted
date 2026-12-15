@@ -10,7 +10,7 @@ from GitHub on 2026-12-06 at the owner's request.
 
 ## [Unreleased]
 
-## [1.0.0] - Unreleased
+## [1.0.0] - 2026-12-15
 
 ### Added
 
@@ -51,6 +51,12 @@ from GitHub on 2026-12-06 at the owner's request.
 - The vault locks at once on sleep, lid close and screen lock (Windows, macOS,
   Linux), after the idle time even across sleep, and Ctrl+L locks with
   a dialog open.
+- Deleting a key or a note can be undone for 10 seconds. If the vault locks
+  first, the item is kept and Salted says so.
+- A setting to turn off the single-key shortcuts `/` (search) and `?`
+  (shortcuts).
+- The app's Content-Security-Policy requires Trusted Types, so no script can
+  turn a string into HTML.
 
 ### Changed
 

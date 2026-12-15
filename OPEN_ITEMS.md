@@ -4,7 +4,6 @@ Deferred, accepted or unprovisioned work. An entry is **deleted** when done, nev
 
 | Item | Why it is open | What closing it means | Opened |
 | --- | --- | --- | --- |
-| Real-desktop pass only partly done | The owner ran the Windows CI build on 2026-12-10: migration from Saltcellar, unlock, lock, lock on Windows+L and notes work. CI drives everything else only against `e2e/fake-tauri.js` | The rest by hand on Windows: create (with and without recovery), recover, add/edit/delete, generator, export, restore, check a download, idle lock, Undo after a delete, and the Trusted Types CSP (`app/tauri.conf.json`) in the real WebView | 2026-12-05 |
 | Claude workflows switched off | The repository has no `CLAUDE_CODE_OAUTH_TOKEN`; every Claude job (`claude*.yml`) is skipped unless the repository variable `CLAUDE_ENABLED` is `true` | Add the secret (made with `claude setup-token`), set `CLAUDE_ENABLED=true`, and optionally require `claude-review` in the "Protect main" ruleset | 2026-12-10 |
 | macOS and Linux builds never run on real hardware | CI only | A person runs the dmg, AppImage and deb | 2026-12-05 |
 | Not code-signed or notarized | Authenticode and Apple Developer Program cost money yearly | Sign in `release.yml`; the maintainer decides | 2026-12-05 |
