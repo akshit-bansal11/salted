@@ -1,10 +1,10 @@
 # STATE.md — Salted
 
-Snapshot, rewritten in place. Last updated 2026-12-15 (1.0.0 release prepared).
+Snapshot, rewritten in place. Last updated 2026-12-15 (1.0.0 released).
 
 ## Where it stands
 
-- **Salted 1.0.0, release under way.** On 2026-12-15 the owner confirmed the Windows build of `main` at `7ffdc80` works and asked for the release; `CHANGELOG.md` dates 1.0.0 2026-12-15, then `salted-v1.0.0` is tagged and `release.yml` drafts the release for the owner to approve and publish. Release key made by the owner 2026-12-09 (public half in `crates/salted-core/release-key.pub`, secret in the `release` environment as `SALTED_SIGNING_KEY`).
+- **Salted 1.0.0 released 2026-12-15** (`salted-v1.0.0`, release run 49507266741, signed Ed25519 + ML-DSA-87, provenance attested). winget PR: https://github.com/microsoft/winget-pkgs/pull/507042 (needs the owner to sign the CLA). Release key made by the owner 2026-12-09 (public half in `crates/salted-core/release-key.pub`, secret in the `release` environment as `SALTED_SIGNING_KEY`).
 - 2026-12-10: the repository was deleted and created again with all of the above as one commit on `main` (DECISIONS.md). All work since goes through pull requests.
 - Stack (recorded in `TECH-STACK.md`): Rust workspace (`crates/salted-core`, `crates/salted-sign`, `app` on Tauri 2.13), plain-JS page in `ui/`, static site in `site/`. Design: `docs/DESIGN.md`. Theme "Rock Salt" in both `ui/app.css` and `site/app/globals.css` (DECISIONS.md).
 - CI on the same tree before the recreation (old repository, commit a0a42c2): every job green, `ci-ok` included, on Windows, macOS and Linux, page journeys in Chromium and WebKit.
