@@ -56,7 +56,7 @@ jobs:
             echo "::error::$SHA is not on main."
             exit 1
           fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100" \
+          gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?check_name=ci-ok&filter=latest" \
             | jq -e '[.check_runs[] | select(.name == "ci-ok") | .conclusion] | length > 0 and all(. == "success")' \
             || { echo "::error::$SHA has no passing ci-ok check."; exit 1; }
       - id: version
