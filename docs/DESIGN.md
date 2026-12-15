@@ -24,7 +24,7 @@ macOS universal, Linux x86_64.
 |---|---|---|---|
 | T1 | **Someone who copies the vault file** (stolen laptop without disk encryption, a backup on a lost USB stick, a synced folder) | Entries sealed with AES-256-GCM under a random 256-bit data key, through a fresh HKDF-SHA-512 subkey per save; the data key sealed the same way under Argon2id(password), 256 MiB, 3 passes. Each guess costs that memory and time. | A weak password still falls to offline guessing. The policy (15+ characters, leaked-list check) stops the worst choices only. |
 | T2 | **Someone who edits the vault file** (downgrade the KDF cost, swap a salt, truncate, splice two files) | Every header byte is in the associated data: each slot's AAD is the fixed header + kind + salt; the body's AAD is every byte before it; the version is in both. KDF settings outside 64 MiB–1 GiB / t 2–10 / p 1–4 are refused before deriving. Versions other than 1 and 2 refused; a v2 file relabelled v1 does not parse. | None known. Tests flip every byte of a real v2 and a real v1 file and require neither to open. |
-| T3 | **Guessing at the prompt** | 1 s backoff doubling to 30 s, enforced: an attempt before it is over is refused (held in each app process, so a failed save of the count still holds it); 10 failures lock 15 min; counter shared by all windows. | Irrelevant to T1: anyone holding the file skips it. Stated as such in the app and in SECURITY.md. |
+| T3 | **Guessing at the prompt** | 1 s backoff doubling to 30 s, enforced: an attempt before it is over is refused (held in each app process, so a failed save of the count still holds it); 10 failures lock 15 min; counter shared by all windows. A lockout file that cannot be read or parsed counts as a fresh 15-minute lockout and is written back whole, so damaging it never resets the count (fails closed). | Irrelevant to T1: anyone holding the file skips it. Stated as such in the app and in SECURITY.md. |
 | T4 | **Old passwords and recovery keys** | A password change, recovery change or recovery use seals a **fresh data key**; old credentials open only old copies. `.bak` is overwritten after deletions and key changes. | Old exported backups still open with the credentials they had. Documented. |
 | T5 | **Shoulder surfing and screen capture** | One value shown at a time, auto-hidden after 30 s and on lock; fixed mask (value length not even sent to the page); window excluded from capture on Windows and macOS (`contentProtected`). | Linux has no capture exclusion. A person behind you sees what you reveal. |
 | T6 | **Clipboard** | Copies happen in Rust, never in the page. Windows: excluded from clipboard history, cloud clipboard and monitors; cleared only if the sequence number is unchanged. macOS: current host only (no Universal Clipboard), Concealed and Transient markers; cleared only if `changeCount` is unchanged. Linux: KDE hint; cleared only if the text is unchanged. Cleared after 30 s and on exit. | Clipboard managers that ignore the markers (most non-KDE Linux ones); on Linux a newer copy of the same text is cleared too. |
@@ -281,7 +281,7 @@ is new code over `aes-gcm`, unrelated to 1.x's.)
 
 ## 10. Crates
 
-Versions read from the crates.io API (https://crates.io/api/v1/crates/<name>) on 2026-12-05, and on 2026-12-06 for aes-gcm, hkdf and ml-dsa. "Audit" is what the
+Versions read from the crates.io API (https://crates.io/api/v1/crates/<name>) on 2026-12-05, and on 2026-12-06 for aes-gcm, hkdf and ml-dsa; where they differ, `Cargo.lock` and `e2e/package-lock.json` as of 2026-12-15 win. "Audit" is what the
 project's own README says.
 
 | Crate | Version | Licence | Audit / status | Used for | Rejected alternative |
@@ -291,22 +291,22 @@ project's own README says.
 | chacha20poly1305 | 0.11.0 | Apache-2.0 OR MIT | RustCrypto; the same NCC review (2019, version unnamed) | **read-only legacy**: opens format v1 vaults and backups | — |
 | argon2 | 0.6.0 | MIT OR Apache-2.0 | RustCrypto; README states no audit | KDF | scrypt, PBKDF2 (not memory-hard / weaker) |
 | ed25519-dalek | 3.0.0 | BSD-3-Clause | dalek; README states no audit | release signing | ring (C/asm, broader API) |
-| ml-dsa | 0.1.2 (published 2026-10-31, still the newest on 2026-12-06) | Apache-2.0 OR MIT | RustCrypto, FIPS 204 final; README: "The implementation contained in this crate has never been independently audited!" | release signing, ML-DSA-87, AND with Ed25519 | libcrux-ml-dsa 0.0.12 (pre-release per its README), pqcrypto-mldsa (C bindings) |
+| ml-dsa | 0.1.3 (Cargo.lock, 2026-12-15; 0.1.2 was published 2026-10-31) | Apache-2.0 OR MIT | RustCrypto, FIPS 204 final; README: "The implementation contained in this crate has never been independently audited!" | release signing, ML-DSA-87, AND with Ed25519 | libcrux-ml-dsa 0.0.12 (pre-release per its README), pqcrypto-mldsa (C bindings) |
 | sha2 | 0.11.3 | MIT OR Apache-2.0 | RustCrypto | SHA-512: release checksums and HKDF | — |
-| getrandom | 0.4.3 | MIT OR Apache-2.0 | OS RNG directly | all randomness | rand (larger API) |
+| getrandom | 0.4.4 | MIT OR Apache-2.0 | OS RNG directly | all randomness | rand (larger API) |
 | zeroize | 1.9.2 | Apache-2.0 OR MIT | — | wiping | secrecy (zeroize plus redacted Debug done by hand; one crate fewer) |
-| serde / serde_json | 1.0.229 / 1.0.154 | MIT OR Apache-2.0 | — | body | postcard (another format to review) |
+| serde / serde_json | 1.0.230 / 1.0.157 | MIT OR Apache-2.0 | — | body | postcard (another format to review) |
 | tauri / tauri-build | 2.13.0 / 2.8.0 | Apache-2.0 OR MIT | — | desktop shell | egui/eframe 0.38.0 (screen readers only on Windows/macOS per its README), slint 1.19.1 (GPL or Slint licence; accessibility coverage undocumented), iced 0.14.0 (last release a year old; accessibility undocumented) |
 | arboard | 3.7.0 | MIT OR Apache-2.0 | — | clipboard (Linux, BSD: X11 and Wayland) | x11rb + wl-clipboard-rs directly (two crates to drive by hand) |
 | objc2 / objc2-app-kit / objc2-foundation | 0.6.5 / 0.3.2 / 0.3.2 | MIT | already linked by Tauri | macOS clipboard: changeCount, current-host-only, one pasteboard item carrying the text and the nspasteboard.org markers | arboard (no changeCount, no current-host-only option) |
 | libc | 0.2.191 | MIT OR Apache-2.0 | already linked by Tauri | core dumps off (macOS, Linux) | rustix (not a direct Tauri dependency) |
-| windows-sys | 0.61.2 (latest 0.101.0) | MIT OR Apache-2.0 | — | Windows clipboard, dialogs | windows (heavier); held at the version 1.x proved, Dependabot moves it |
+| windows-sys | 0.101.0 | MIT OR Apache-2.0 | — | Windows clipboard, dialogs | windows (heavier) |
 | rfd | 0.18.0 | MIT | — | dialogs (macOS, Linux) | tauri-plugin-dialog (adds a page capability) |
 | proptest | 1.12.0 | MIT OR Apache-2.0 | dev only | property tests | quickcheck |
 | criterion | 0.8.2 | Apache-2.0 OR MIT | dev only | benchmarks | divan |
 | tempfile | 3.27.0 | MIT OR Apache-2.0 | dev only | test folders | — |
 | libfuzzer-sys | 0.4.13 | (MIT OR Apache-2.0) AND NCSA | fuzz only | fuzzing | afl |
-| @playwright/test (npm, CI only) | 1.65.2 | Apache-2.0 | — | browser journeys over `ui/` with a fake Rust side | a WebDriver run of the real app through tauri-driver (deferred: OPEN_ITEMS) |
+| @playwright/test (npm, CI only) | 1.66.0 | Apache-2.0 | — | browser journeys over `ui/` with a fake Rust side | a WebDriver run of the real app through tauri-driver (deferred: OPEN_ITEMS) |
 | @axe-core/playwright (npm, CI only) | 4.14.1 | MPL-2.0 | — | accessibility scan floor in the journeys | — |
 
 Standards, each read on its official page on 2026-12-06 unless noted:

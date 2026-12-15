@@ -17,12 +17,12 @@ This is **Salted 1.0.0, rebuilt from scratch** in 2026. It does not read the vau
 
 ## What protects your data, and against what
 
-- **A copied vault file:** entries are sealed with **AES-256-GCM** under a random 256-bit data key, with a fresh key derived for every save (HKDF-SHA-512). The data key is sealed under a key derived from your master password with **Argon2id** (256 MiB, 3 passes), so every guess costs that much memory and time. A weak password is still the weak point; Salted refuses passwords under 15 characters and ones found in leaked-password lists. Vaults from earlier 1.0 builds still open and are re-saved in the current format on first unlock.
-- **An edited vault file:** every byte of the header is authenticated. A file with a lowered cost, a swapped salt or any other change does not open.
-- **Quantum computers:** the vault uses only symmetric cryptography with 256-bit keys. AES-256 keeps about 128-bit strength against Grover's algorithm. Nothing leaves the computer through public-key encryption, so there is nothing to record now and decrypt later. Release signatures use ML-DSA-87 (FIPS 204) alongside Ed25519, and both must verify. Details: [docs/DESIGN.md](docs/DESIGN.md#6-cnsa-20-and-post-quantum-cryptography).
-- **Algorithms from NSA's CNSA 2.0 suite:** AES-256, SHA-512 and ML-DSA-87. The code is open-source RustCrypto and dalek crates, **not** a FIPS 140-3 validated module. Argon2id is outside CNSA's scope and is kept because it resists GPU and ASIC guessing better than PBKDF2.
-- **The clipboard and the screen:** copied values are cleared after 30 seconds and kept out of clipboard history where the system allows; one value is shown at a time; the window is hidden from screenshots on Windows and macOS.
-- **Someone at an unlocked computer, partly:** the vault locks after 5 minutes idle and on close; exporting, changing the password and deleting everything ask for the password again.
+- A copied vault file: entries are sealed with **AES-256-GCM** under a random 256-bit data key, with a fresh key derived for every save (HKDF-SHA-512). The data key is sealed under a key derived from your master password with **Argon2id** (256 MiB, 3 passes), so every guess costs that much memory and time. A weak password is still the weak point; Salted refuses passwords under 15 characters and ones found in leaked-password lists. Vaults from earlier 1.0 builds still open and are re-saved in the current format on first unlock.
+- An edited vault file: every byte of the header is authenticated. A file with a lowered cost, a swapped salt or any other change does not open.
+- Quantum computers: the vault uses only symmetric cryptography with 256-bit keys. AES-256 keeps about 128-bit strength against Grover's algorithm. Nothing leaves the computer through public-key encryption, so there is nothing to record now and decrypt later. Release signatures use ML-DSA-87 (FIPS 204) alongside Ed25519, and both must verify. Details: [docs/DESIGN.md](docs/DESIGN.md#6-cnsa-20-and-post-quantum-cryptography).
+- Algorithms from NSA's CNSA 2.0 suite: AES-256, SHA-512 and ML-DSA-87. The code is open-source RustCrypto and dalek crates, **not** a FIPS 140-3 validated module. Argon2id is outside CNSA's scope and is kept because it resists GPU and ASIC guessing better than PBKDF2.
+- The clipboard and the screen: copied values are cleared after 30 seconds and kept out of clipboard history where the system allows; one value is shown at a time; the window is hidden from screenshots on Windows and macOS.
+- Someone at an unlocked computer, partly: the vault locks after 5 minutes idle and on close; exporting, changing the password and deleting everything ask for the password again.
 
 What it does **not** protect against (malware on your computer, a weak password, a recovery key someone finds, an older copy put back in place) is in [SECURITY.md](SECURITY.md). **No independent security audit has been done.**
 
@@ -58,9 +58,9 @@ xattr -dr com.apple.quarantine /Applications/Salted.app
 
 Needs WebKitGTK 4.1 (preinstalled on Ubuntu 22.04+, Debian 12+, Fedora 39+). On arm64, use the `aarch64` / `arm64` files instead.
 
-- **AppImage:** `chmod +x Salted-<version>-linux-x86_64.AppImage`, then run it. AppImages need FUSE 2: `sudo apt install libfuse2` on Ubuntu 22.04, `sudo apt install libfuse2t64` on Ubuntu 24.04.
-- **deb** (Debian, Ubuntu): `sudo apt install ./Salted-<version>-linux-amd64.deb`
-- **rpm** (Fedora, openSUSE): `sudo dnf install ./Salted-<version>-linux-x86_64.rpm`
+- AppImage: `chmod +x Salted-<version>-linux-x86_64.AppImage`, then run it. AppImages need FUSE 2: `sudo apt install libfuse2` on Ubuntu 22.04, `sudo apt install libfuse2t64` on Ubuntu 24.04.
+- deb (Debian, Ubuntu): `sudo apt install ./Salted-<version>-linux-amd64.deb`
+- rpm (Fedora, openSUSE): `sudo dnf install ./Salted-<version>-linux-x86_64.rpm`
 
 The deb and rpm add Salted to the app menu under Utilities. Data lives in `~/.local/share/salted/` (see [Where the vault lives](#where-the-vault-lives)).
 
@@ -80,13 +80,13 @@ Later updates: in the app you already trust, **Settings → Check a downloaded u
 
 ## Use
 
-- **First start:** choose a master password (15+ characters; a few random words work well), then a **recovery key** (recommended: 52 characters, shown once, which you type back to prove you saved it) or no recovery. There are no hints and no security questions.
-- **Projects** keep the same key name apart: `DATABASE_URL` can exist in `web` and in `api`.
-- **Keys:** add in the last row; show, copy, edit and delete on each row. Search filters the current project.
-- **Notes:** free text kept encrypted in the vault, saved as you type. Import a text file (up to 1 MiB of UTF-8); Salted then offers to overwrite and delete the unencrypted original, but cannot reach copies an SSD, Windows, a backup or a sync tool kept, so use full-disk encryption too. "Save as plain text" writes an unencrypted copy after a warning.
-- **Generator** (Ctrl+G): 8–128 characters from the sets you choose, drawn from the system's random number generator.
-- **Keyboard:** everything works from the keyboard; F1 lists the shortcuts, Ctrl+K opens the command palette. On a Mac use Cmd.
-- **Backups:** Settings → Export backup… writes the encrypted vault file; it opens with the password (or recovery key) current when you exported. Restore from the first screen, on a computer with no vault.
+- First start: choose a master password (15+ characters; a few random words work well), then a **recovery key** (recommended: 52 characters, shown once, which you type back to prove you saved it) or no recovery. There are no hints and no security questions.
+- Projects keep the same key name apart: `DATABASE_URL` can exist in `web` and in `api`.
+- Keys: add in the last row; show, copy, edit and delete on each row. Search filters the current project.
+- Notes: free text kept encrypted in the vault, saved as you type. Import a text file (up to 1 MiB of UTF-8); Salted then offers to overwrite and delete the unencrypted original, but cannot reach copies an SSD, Windows, a backup or a sync tool kept, so use full-disk encryption too. "Save as plain text" writes an unencrypted copy after a warning.
+- Generator (Ctrl+G): 8–128 characters from the sets you choose, drawn from the system's random number generator.
+- Keyboard: everything works from the keyboard; F1 lists the shortcuts, Ctrl+K opens the command palette. On a Mac use Cmd.
+- Backups: Settings → Export backup… writes the encrypted vault file; it opens with the password (or recovery key) current when you exported. Restore from the first screen, on a computer with no vault.
 
 ### Where the vault lives
 
