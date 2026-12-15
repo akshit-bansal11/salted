@@ -503,6 +503,30 @@ mod tests {
 
     const MINUTE: Duration = Duration::from_secs(60);
 
+    /// The value of `const <name> = a * b ...;` in a page script.
+    fn page_constant(script: &str, name: &str) -> u64 {
+        let start = format!("const {name} = ");
+        let value = script
+            .lines()
+            .find_map(|line| line.trim_start_matches("export ").strip_prefix(&start))
+            .unwrap_or_else(|| panic!("no {start} in the page"));
+        value
+            .trim_end_matches(';')
+            .split('*')
+            .map(|factor| factor.trim().replace('_', "").parse::<u64>().unwrap())
+            .product()
+    }
+
+    /// The page keeps its own copy of these limits; it must match.
+    #[test]
+    fn the_page_limits_match_the_rust_ones() {
+        let idle_ms = page_constant(include_str!("../../ui/state.js"), "IDLE_LOCK_MS");
+        let note_bytes = page_constant(include_str!("../../ui/notes.js"), "MAX_NOTE_BYTES");
+
+        assert_eq!(u128::from(idle_ms), IDLE_LOCK.as_millis());
+        assert_eq!(note_bytes, salted_core::MAX_TEXT_BYTES as u64);
+    }
+
     /// Fails to build if the module, and so the allocator, is ever dropped.
     #[test]
     fn the_wiping_allocator_is_installed() {
