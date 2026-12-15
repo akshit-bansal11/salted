@@ -46,6 +46,7 @@
   --text-body: 14px;
   --text-section: 16px;
   --text-title: 22px;
+  --text-brand: 15px;
   --line-meta: 16px;
   --line-label: 18px;
   --line-body: 20px;
@@ -58,7 +59,9 @@
   --radius-chip: 4px;
 
   --space-1: 4px;
+  --space-1-5: 6px;
   --space-2: 8px;
+  --space-2-5: 10px;
   --space-3: 12px;
   --space-4: 16px;
   --space-5: 20px;
@@ -70,6 +73,7 @@
   --topbar-height: 48px;
   --status-height: 28px;
   --row-height: 44px;
+  --dialog-margin: 32px;
   --ring: 2px solid var(--accent);
 
   --fast: 120ms ease-out;
@@ -135,10 +139,15 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-main {
+#app {
   min-width: 0;
   min-height: 0;
   overflow: auto;
+}
+
+main {
+  min-width: 0;
+  min-height: 0;
 }
 
 h1,
@@ -253,7 +262,7 @@ kbd {
 }
 
 .brand-name {
-  font-size: 15px;
+  font-size: var(--text-brand);
   line-height: var(--line-body);
   font-weight: 600;
 }
@@ -279,7 +288,7 @@ kbd {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   height: var(--control-height);
   padding: 0 var(--space-3);
   border: 1px solid var(--control);
@@ -398,7 +407,7 @@ input[type="search"] {
   width: 100%;
   min-width: 0;
   height: var(--control-height-form);
-  padding: 0 10px;
+  padding: 0 var(--space-2-5);
   border: 1px solid var(--control);
   border-radius: var(--radius-control);
   background: var(--sheet);
@@ -418,7 +427,7 @@ textarea.secret {
   min-width: 0;
   min-height: var(--control-height-form);
   max-height: 40vh;
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-2-5);
   border: 1px solid var(--control);
   border-radius: var(--radius-control);
   background: var(--sheet);
@@ -472,7 +481,7 @@ input[aria-invalid="true"] {
 .field-error,
 .form-error {
   display: flex;
-  gap: 6px;
+  gap: var(--space-1-5);
   color: var(--negative);
   font-size: var(--text-meta);
   line-height: var(--line-meta);
@@ -725,7 +734,7 @@ input[aria-invalid="true"] {
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  height: 32px;
+  height: var(--control-height);
   margin: 1px 0;
   padding: 0 var(--space-2);
   border: 0;
@@ -742,8 +751,10 @@ input[aria-invalid="true"] {
   background: var(--frame-hover);
 }
 
+/* The selected project, note and palette item carry the same 2px accent bar as a key row. */
 .project[aria-current="true"] {
   background: var(--active);
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .project-name {
@@ -774,7 +785,7 @@ input[aria-invalid="true"] {
 .autolock-text {
   color: var(--muted);
   font-size: var(--text-meta);
-  line-height: 16px;
+  line-height: var(--line-meta);
   white-space: nowrap;
 }
 
@@ -802,7 +813,7 @@ input[aria-invalid="true"] {
   gap: var(--space-2);
   min-width: 0;
   height: var(--control-height);
-  padding: 0 6px 0 10px;
+  padding: 0 var(--space-1-5) 0 var(--space-2-5);
   border: 1px solid var(--control);
   border-radius: var(--radius-control);
   background: var(--sheet);
@@ -849,13 +860,22 @@ input[aria-invalid="true"] {
   margin-left: auto;
 }
 
-.sheet {
+/* The one <main>: the key sheet or the Notes sheet, whichever is showing. */
+.vault-main {
   grid-column: 2;
   grid-row: 2;
   display: flex;
-  flex-direction: column;
   min-height: 0;
   margin-right: var(--space-2);
+  overflow: hidden;
+}
+
+.sheet {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-sheet);
@@ -889,6 +909,11 @@ input[aria-invalid="true"] {
 .sheet-actions {
   display: flex;
   gap: var(--space-2);
+}
+
+/* Delete project sits apart from Add key, so one slip does not reach it. */
+.btn-apart {
+  margin-left: var(--space-4);
 }
 
 .table-wrap {
@@ -935,7 +960,7 @@ input[aria-invalid="true"] {
   position: sticky;
   top: 0;
   z-index: 1;
-  height: 32px;
+  height: var(--control-height);
   padding: 0 var(--space-2);
   border-bottom: 1px solid var(--border);
   background: var(--sheet);
@@ -976,7 +1001,7 @@ input[aria-invalid="true"] {
 
 .keys tbody th,
 .keys td {
-  padding: 6px var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
   text-align: left;
   font-weight: 400;
   vertical-align: middle;
@@ -1102,7 +1127,7 @@ input[aria-invalid="true"] {
   display: grid;
   width: 100%;
   margin: 1px 0;
-  padding: 6px var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
@@ -1119,6 +1144,7 @@ input[aria-invalid="true"] {
 
 .note-item[aria-current="true"] {
   background: var(--active);
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .note-item-title {
@@ -1153,7 +1179,7 @@ input[aria-invalid="true"] {
   flex: 1;
   width: 100%;
   min-height: 120px;
-  padding: var(--space-2) 10px;
+  padding: var(--space-2) var(--space-2-5);
   border: 1px solid var(--control);
   border-radius: var(--radius-control);
   background: var(--sheet);
@@ -1208,7 +1234,7 @@ input[aria-invalid="true"] {
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  height: 32px;
+  height: var(--control-height);
   padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-control);
@@ -1255,6 +1281,16 @@ input[aria-invalid="true"] {
   color: var(--text);
 }
 
+.status-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+#undo {
+  color: var(--text);
+}
+
 #err {
   color: var(--negative);
 }
@@ -1292,11 +1328,18 @@ input[aria-invalid="true"] {
   }
 }
 
+@keyframes nav-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
 .dialog {
-  width: min(480px, calc(100vw - 32px));
+  width: min(480px, calc(100vw - var(--dialog-margin)));
   max-height: calc(100vh - 48px);
   padding: 0;
   overflow: auto;
+  overscroll-behavior: contain;
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   background: var(--sheet);
@@ -1313,15 +1356,15 @@ input[aria-invalid="true"] {
 }
 
 .dialog-wide {
-  width: min(640px, calc(100vw - 32px));
+  width: min(640px, calc(100vw - var(--dialog-margin)));
 }
 
 .dialog-settings {
-  width: min(720px, calc(100vw - 32px));
+  width: min(720px, calc(100vw - var(--dialog-margin)));
 }
 
 .dialog-palette {
-  width: min(560px, calc(100vw - 32px));
+  width: min(560px, calc(100vw - var(--dialog-margin)));
   margin-top: 15vh;
   overflow: hidden;
 }
@@ -1534,6 +1577,7 @@ input[aria-invalid="true"] {
 
 .palette-item[aria-selected="true"] {
   background: var(--active);
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .palette-empty {
@@ -1590,6 +1634,7 @@ input[aria-invalid="true"] {
 
   .vault.nav-open .sidebar {
     display: flex;
+    animation: nav-in var(--dialog-in);
   }
 
   .vault.nav-open .scrim {
@@ -1632,7 +1677,7 @@ input[aria-invalid="true"] {
     white-space: nowrap;
   }
 
-  .sheet {
+  .vault-main {
     grid-column: 1;
     margin-left: var(--space-2);
   }
@@ -1670,7 +1715,8 @@ input[aria-invalid="true"] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dialog[open] {
+  .dialog[open],
+  .vault.nav-open .sidebar {
     animation-name: fade-in;
   }
 }

@@ -90,7 +90,11 @@ test("an older backup kept aside by create is named in the status bar", async ({
   await page.getByRole("button", { name: "Create vault" }).click();
 
   await expect(emptySheet(page)).toBeVisible();
-  await expect(page.locator("#msg")).toHaveText(
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "An older backup was kept as vault.salted.bak.orphan-1765000000" }),
+  ).toHaveText(
     "An older backup was kept as vault.salted.bak.orphan-1765000000 in Salted's folder.",
   );
 });

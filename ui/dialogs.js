@@ -12,27 +12,24 @@ export function closeAllDialogs() {
   for (const close of [...open.values()]) close();
 }
 
-/** @returns {boolean} */
-export function anyDialogOpen() {
-  return open.size > 0;
-}
-
 /**
  * @typedef {{ dialog: HTMLDialogElement, body: HTMLElement, closed: Promise<void>,
- *   close: () => void, closeButton: HTMLButtonElement | null,
+ *   close: () => void, requestClose: () => Promise<void>, closeButton: HTMLButtonElement | null,
  *   setBusy: (on: boolean) => void }} Modal
  * `setBusy(true)` makes Escape and the close button do nothing while a request runs; close()
- * and a lock still close it.
+ * and a lock still close it. `requestClose()` is what Escape, the close button and a Cancel
+ * button call: with unsaved input it asks first, then calls close().
  */
 
 /**
  * @param {string} title
- * @param {{ dismissible?: boolean, size?: "wide" | "settings" | "palette" }} [options] a
- *   non-dismissible dialog ignores Escape and only closes through close(); the palette
- *   keeps its title for screen readers only
+ * @param {{ dismissible?: boolean, size?: "wide" | "settings" | "palette",
+ *   dirty?: () => boolean, discard?: string }} [options] a non-dismissible dialog ignores
+ *   Escape and only closes through close(); the palette keeps its title for screen readers
+ *   only; while `dirty` returns true, closing asks first, saying that `discard` is not saved
  * @returns {Modal}
  */
-export function modal(title, { dismissible = true, size } = {}) {
+export function modal(title, { dismissible = true, size, dirty, discard = "What you typed" } = {}) {
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const bare = size === "palette";
   const heading = h("h2", { id: uid("dialog-title"), class: bare ? "sr" : null }, title);
@@ -45,6 +42,9 @@ export function modal(title, { dismissible = true, size } = {}) {
     body,
   );
   let allowClose = dismissible;
+  /** Set by close(): that close is final, whatever was typed. */
+  let forced = false;
+  const asksFirst = () => dirty?.() === true;
   /** @type {() => void} */
   let done = () => {};
   /** @type {Promise<void>} */
@@ -53,9 +53,13 @@ export function modal(title, { dismissible = true, size } = {}) {
   });
   dialog.addEventListener("cancel", (event) => {
     if (!dismissible || !allowClose) event.preventDefault();
+    else if (asksFirst()) {
+      event.preventDefault();
+      void requestClose();
+    }
   });
   dialog.addEventListener("close", () => {
-    if (!allowClose) {
+    if (!allowClose || (!forced && asksFirst())) {
       // Some engines let a second Escape through; a required step stays open.
       dialog.showModal();
       return;
@@ -67,18 +71,39 @@ export function modal(title, { dismissible = true, size } = {}) {
   });
   const close = () => {
     allowClose = true;
+    forced = true;
     dialog.close();
+  };
+  const requestClose = async () => {
+    if (!allowClose) return;
+    if (asksFirst() && !(await confirmDiscard(discard))) return;
+    close();
   };
   /** @param {boolean} on */
   const setBusy = (on) => {
     allowClose = dismissible && !on;
     if (closeButton) closeButton.disabled = on;
   };
-  closeButton?.addEventListener("click", close);
+  closeButton?.addEventListener("click", () => void requestClose());
   document.body.append(dialog);
   open.set(dialog, close);
   dialog.showModal();
-  return { dialog, body, closed, close, closeButton, setBusy };
+  return { dialog, body, closed, close, requestClose, closeButton, setBusy };
+}
+
+/**
+ * Asks before typed input is thrown away. Keeping it is the default choice.
+ * @param {string} what what was typed, as the start of a sentence, such as "The new value"
+ * @returns {Promise<boolean>} true to discard
+ */
+export function confirmDiscard(what) {
+  return confirmDialog({
+    title: "Discard what you typed?",
+    message: `${what} is not saved.`,
+    confirmLabel: "Discard",
+    cancelLabel: "Keep editing",
+    danger: true,
+  });
 }
 
 /**
@@ -114,8 +139,9 @@ export async function confirmDialog(spec) {
  */
 
 /**
- * A form in a dialog. Password inputs are cleared as soon as they are submitted. `work`
- * throws to show its message in the dialog; the dialog closes when it returns.
+ * A form in a dialog. `work` throws to show its message in the dialog, and what was typed
+ * stays so it can be corrected; the dialog closes when it returns, and then the password
+ * inputs are cleared.
  * @param {AskSpec} spec
  * @returns {Promise<boolean>} true when `work` finished
  */
@@ -142,9 +168,6 @@ export async function askDialog(spec) {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const values = fields.map((f) => f.input.value);
-    for (const f of fields) {
-      if (f.input.type === "password") f.clear();
-    }
     error.textContent = "";
     m.setBusy(true);
     cancel.disabled = true;
@@ -155,6 +178,9 @@ export async function askDialog(spec) {
         try {
           await spec.work(values);
           finished = true;
+          for (const f of fields) {
+            if (f.input.type === "password") f.clear();
+          }
           m.close();
         } finally {
           m.setBusy(false);
@@ -163,7 +189,7 @@ export async function askDialog(spec) {
       },
       (message) => {
         error.textContent = message;
-        // Passwords were cleared on submit, so the first empty field is the one to retype.
+        // An empty field is the one to fill; otherwise the first, to retype from the top.
         (fields.find((f) => !f.input.value) ?? fields[0])?.input.focus();
       },
     );
@@ -187,13 +213,14 @@ export async function showRecoveryKey(issued, notice = "") {
   const m = modal("Save your recovery key", { dismissible: false, size: "wide" });
   const groups = secret.replace(/[^A-Za-z0-9]/g, "").match(/.{1,4}/g) ?? [];
   const keyBox = h(
-    "p",
-    { class: "recovery-key", "aria-label": "Recovery key" },
+    "div",
+    { class: "recovery-key", role: "group", "aria-label": "Recovery key" },
     ...groups.map((group) => h("span", { class: "recovery-group" }, group)),
   );
   const copy = h("button", { type: "button", class: "btn" }, "Copy recovery key");
+  const copied = h("p", { class: "field-hint", role: "status" });
   copy.addEventListener("click", () => {
-    void copyText(secret, "the recovery key");
+    void copyText(secret, "the recovery key", copied);
   });
   const typed = field({ label: "Type the key back to confirm you saved it", autocomplete: "off" });
   const error = alertLine();
@@ -209,6 +236,7 @@ export async function showRecoveryKey(issued, notice = "") {
     ),
     keyBox,
     h("div", { class: "key-actions" }, copy),
+    copied,
     h(
       "p",
       { class: "field-hint" },

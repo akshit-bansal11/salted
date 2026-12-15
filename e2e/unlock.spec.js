@@ -11,8 +11,9 @@ test("a wrong password shows the message and stays locked", async ({ page }) => 
 
   await expect(page.getByText("That password is not right. Wait 1 s to try again.")).toBeVisible();
   await expect(unlockHeading(page)).toBeVisible();
+  // The field is cleared only when the vault opens, so a typo can be fixed, not retyped.
   await expect(page.getByLabel("Master password")).toBeFocused();
-  await expect(page.getByLabel("Master password")).toHaveValue("");
+  await expect(page.getByLabel("Master password")).toHaveValue("not the right password");
 });
 
 test("an empty password asks for one", async ({ page }) => {

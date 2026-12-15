@@ -1,0 +1,210 @@
+// The project sidebar, the header, switching between projects and the Notes view, and the
+// narrow-window project sheet.
+
+import * as api from "./api.js";
+import { askDialog, confirmDialog } from "./dialogs.js";
+import { h, icon } from "./dom.js";
+import { notesWord } from "./notes.js";
+import { paintRows } from "./rows.js";
+import {
+  DEFAULT_PROJECT,
+  hideRevealed,
+  hooks,
+  keysWord,
+  projectNames,
+  projectRows,
+  sameName,
+  say,
+  sayError,
+  state,
+  visibleNotes,
+} from "./state.js";
+import { commitPending } from "./undo.js";
+import { setActiveKey, view } from "./view.js";
+
+/** The Notes view is shown in place of the key table. */
+let notesShown = false;
+
+/** @returns {boolean} whether the Notes view is showing */
+export const isNotesShown = () => notesShown;
+
+/** The vault screen was rebuilt: the key table is showing again. */
+export function resetNav() {
+  notesShown = false;
+}
+
+function paintProjects() {
+  if (!view) return;
+  const counts = new Map(
+    (state.snapshot?.projects ?? []).map((p) => [p.name.toLowerCase(), p.count]),
+  );
+  const items = projectNames().map((name) => {
+    const gone = state.hidden?.kind === "key" && sameName(state.hidden.project, name) ? 1 : 0;
+    const count = (counts.get(name.toLowerCase()) ?? 0) - gone;
+    const current = !notesShown && sameName(name, state.project);
+    const item = h(
+      "button",
+      { type: "button", class: "project", "aria-current": current ? "true" : null },
+      h("span", { class: "project-name" }, name),
+      h("span", { class: "project-count", "aria-hidden": "true" }, String(count)),
+      h("span", { class: "sr" }, ` ${keysWord(count)}`),
+    );
+    item.addEventListener("click", () => {
+      switchTo(name);
+      setNav(false);
+    });
+    return h("li", {}, item);
+  });
+  view.nav.replaceChildren(h("ul", { class: "project-list" }, ...items));
+  const notes = visibleNotes().length;
+  view.notesEntry.setAttribute("aria-current", String(notesShown));
+  view.notesEntry.replaceChildren(
+    icon("note"),
+    h("span", { class: "project-name" }, "Notes"),
+    h("span", { class: "project-count", "aria-hidden": "true" }, String(notes)),
+    h("span", { class: "sr" }, ` ${notesWord(notes)}`),
+  );
+}
+
+function paintHeader() {
+  if (!view) return;
+  view.heading.textContent = state.project;
+  view.deleteProject.hidden = sameName(state.project, DEFAULT_PROJECT);
+  document.title = `${notesShown ? "Notes" : state.project} – Salted`;
+}
+
+/**
+ * Shows the Notes view or the key table in the sheet's place.
+ * @param {boolean} on
+ */
+export function setNotesShown(on) {
+  if (!view) return;
+  notesShown = on;
+  view.sheet.hidden = on;
+  view.notes.hidden = !on;
+  // The top bar's search is for key names; the Notes view has its own.
+  view.searchLabel.hidden = on;
+  if (!on) void hooks.flushNotes();
+  if (on) {
+    hideRevealed();
+    if (state.editing) {
+      say(`Edit of ${state.editing.key} cancelled.`);
+      state.editing = null;
+      view.editRow = null;
+      paintRows();
+    }
+  }
+  paintProjects();
+  paintHeader();
+}
+
+export function paintAll() {
+  paintProjects();
+  paintHeader();
+  paintRows();
+}
+
+// ---- Switching and project actions --------------------------------------------------------
+
+/**
+ * Opens or closes the project sheet that replaces the sidebar in a narrow window.
+ * @param {boolean} open
+ */
+export function setNav(open) {
+  if (!view || view.root.classList.contains("nav-open") === open) return;
+  view.root.classList.toggle("nav-open", open);
+  view.menuButton.setAttribute("aria-expanded", String(open));
+  // While the project sheet is open, nothing behind it can be reached by keyboard or reader.
+  for (const behind of view.root.querySelectorAll(".topbar > :not(.menu-btn), main")) {
+    /** @type {HTMLElement} */ (behind).inert = open;
+  }
+  if (open) view.nav.querySelector("button")?.focus();
+  else view.menuButton.focus();
+}
+
+/** @param {string} name */
+export function switchTo(name) {
+  if (!view) return;
+  if (notesShown) {
+    setNotesShown(false);
+    if (sameName(name, state.project)) return;
+  } else if (sameName(name, state.project)) return;
+  hideRevealed();
+  if (state.editing) {
+    say(`Edit of ${state.editing.key} cancelled.`);
+    state.editing = null;
+    view.editRow = null;
+  }
+  state.project = projectNames().find((candidate) => sameName(candidate, name)) ?? name;
+  state.filter = "";
+  view.search.value = "";
+  setActiveKey("");
+  paintAll();
+}
+
+// Same rule as Rust char::is_alphanumeric in crates/salted-core/src/names.rs: Unicode Alphabetic
+// (which covers vowel signs such as Devanagari matras) or Numeric, plus a few ASCII marks.
+const PROJECT_NAME = /^[\p{Alphabetic}\p{N}_\-./ @+:]+$/u;
+
+export async function newProjectFlow() {
+  const ok = await askDialog({
+    title: "New project",
+    intro: "A project groups keys, such as one per app. It is saved when you add its first key.",
+    fields: [
+      {
+        label: "Project name",
+        hint: "Letters, digits, spaces and _ - . / @ + :",
+      },
+    ],
+    submitLabel: "Create project",
+    busyLabel: "Creating…",
+    work: async ([raw = ""]) => {
+      const name = raw.trim();
+      if (!name) throw new Error("Enter a project name.");
+      if ([...name].length > 128) throw new Error("A project name is at most 128 characters.");
+      if (!PROJECT_NAME.test(name)) {
+        throw new Error("A project name uses letters, digits, spaces and _ - . / @ + : only.");
+      }
+      if (projectNames().some((existing) => sameName(existing, name))) {
+        throw new Error(
+          `A project named ${name} already exists. Names ignore upper and lower case.`,
+        );
+      }
+      state.extraProjects.add(name);
+      switchTo(name);
+      paintAll();
+      say(`Project ${name} is ready. It is saved when you add its first key.`);
+    },
+  });
+  if (ok) view?.addButton.focus();
+}
+
+export async function deleteProjectFlow() {
+  await commitPending();
+  const name = state.project;
+  const count = projectRows().length;
+  if (count === 0) {
+    state.extraProjects.delete(name);
+    switchTo(projectNames()[0] ?? DEFAULT_PROJECT);
+    paintAll();
+    view?.heading.focus();
+    return;
+  }
+  const ok = await confirmDialog({
+    title: `Delete project ${name}?`,
+    message: `This deletes the project ${name} and its ${keysWord(count)}. It cannot be undone.`,
+    confirmLabel: `Delete project and ${keysWord(count)}`,
+    danger: true,
+  });
+  if (!ok) return;
+  const session = state.session;
+  try {
+    const snapshot = await api.deleteProject(name);
+    if (session !== state.session) return;
+    hooks.applySnapshot(snapshot);
+    say(`Deleted project ${name} and its ${keysWord(count)}.`);
+    view?.heading.focus();
+  } catch (err) {
+    sayError(api.messageOf(err));
+  }
+}

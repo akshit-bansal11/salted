@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openVault, rowAction } from "./harness.js";
+import { openVault, rowAction, unlock } from "./harness.js";
 
 const DIALOG_SHORTCUTS = [
   ["Control+g", "Password generator"],
@@ -163,4 +163,50 @@ test("only the lock shortcut works while a dialog is open", async ({ page }) => 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1, name: "Unlock your vault" })).toBeVisible();
   expect(await page.evaluate(() => window.__fake.calls.includes("lock"))).toBe(true);
+});
+
+test("single-key shortcuts can be switched off in Settings and stay off", async ({ page }) => {
+  await openVault(page);
+  await page.keyboard.press("Control+,");
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  const box = settings.getByRole("checkbox", { name: "Single-key shortcuts (/ and ?)" });
+  await expect(box).toBeChecked();
+  await box.uncheck();
+  expect(await page.evaluate(() => localStorage.getItem("salted.singleKeyShortcuts"))).toBe("off");
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
+
+  const nothingHappens = async () => {
+    await heading(page, "default").focus();
+    await page.keyboard.press("/");
+    await expect(searchBox(page)).not.toBeFocused();
+    await page.keyboard.press("?");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  };
+  await nothingHappens();
+  // Shortcuts that need Ctrl or Cmd, and F1, still work; the list no longer shows / and ?.
+  await page.keyboard.press("Control+f");
+  await expect(searchBox(page)).toBeFocused();
+  await page.keyboard.press("F1");
+  const shortcuts = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(shortcuts).toBeVisible();
+  await expect(shortcuts.getByText("/", { exact: true })).toHaveCount(0);
+  await expect(shortcuts.getByText("?", { exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // The choice is kept for the next start of the app.
+  await page.reload();
+  await unlock(page);
+  await nothingHappens();
+
+  // And it can be turned back on.
+  await page.keyboard.press("Control+,");
+  await page
+    .getByRole("dialog", { name: "Settings" })
+    .getByRole("checkbox", { name: "Single-key shortcuts (/ and ?)" })
+    .check();
+  await page.keyboard.press("Escape");
+  await heading(page, "default").focus();
+  await page.keyboard.press("/");
+  await expect(searchBox(page)).toBeFocused();
 });

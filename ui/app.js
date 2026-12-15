@@ -5,14 +5,27 @@ import * as api from "./api.js";
 import { dispatch } from "./commands.js";
 import { closeAllDialogs, confirmDialog, showRecoveryKey } from "./dialogs.js";
 import { renderProblem, renderSetup, renderUnlock } from "./gates.js";
-import { copyText, hooks, say, sayError, setHint, shortcut, state, wipeSecrets } from "./state.js";
+import {
+  byId,
+  clearError,
+  copyText,
+  hooks,
+  idleLockText,
+  say,
+  sayError,
+  setHint,
+  shortcut,
+  state,
+  wipeSecrets,
+} from "./state.js";
 import { replaceUnconfirmedRecoveryKey } from "./tools.js";
+import { commitPending, dropPending, sayDropped } from "./undo.js";
 import { renderVault } from "./vault.js";
 
 /** @type {Record<string, string>} */
 const LOCK_NOTICES = {
   manual: "Locked.",
-  idle: "Locked after 5 minutes without activity.",
+  idle: `Locked after ${idleLockText()} without activity.`,
   stale:
     "Another copy of Salted changed the vault, so this window locked. Unlock it to see the latest.",
   missing:
@@ -75,6 +88,7 @@ hooks.enter = async (opened) => {
   }
   renderVault();
   setHint(`Press ${shortcut("Mod", "K")} for commands, F1 for shortcuts`);
+  sayDropped();
   if (opened.keptBackup) {
     say(`An older backup was kept as ${opened.keptBackup} in Salted's folder.`);
   }
@@ -99,6 +113,9 @@ hooks.enter = async (opened) => {
 
 /** @param {string} reason idle, stale, missing or manual */
 async function lockedBecause(reason) {
+  // A manual lock sent its delete already. After a lock from the Rust side the delete cannot
+  // be sent: it is dropped, and the next unlock says so.
+  dropPending();
   closeAllDialogs();
   wipeSecrets();
   state.lockNotice = LOCK_NOTICES[reason] ?? "The vault is locked.";
@@ -125,6 +142,8 @@ hooks.lock = async () => {
     });
     if (!lose) return;
   }
+  // A delete still waiting must reach the vault before it locks.
+  await commitPending();
   try {
     await api.lock();
   } catch (err) {
@@ -191,6 +210,15 @@ async function touch(now) {
 document.addEventListener("keydown", (event) => {
   activity();
   dispatch(event);
+});
+// A window that is hidden or closing sends the delete it was waiting to send.
+window.addEventListener("pagehide", () => void commitPending());
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) void commitPending();
+});
+byId("err-dismiss").addEventListener("click", () => {
+  clearError();
+  byId("main").focus();
 });
 document.addEventListener("pointerdown", activity, { passive: true });
 document.addEventListener("wheel", activity, { passive: true });
