@@ -77,10 +77,11 @@ pub fn now() -> u64 {
 }
 
 /// The file's state, and whether it must be written back. A missing file
-/// is no failures. Fails closed: a file that does not parse is a fresh
-/// `LOCKOUT` from `now`, never no failures, so damaging the file can never
-/// reset the count. A file that cannot be read is an error naming it: a
-/// lock made afresh at every check would never end.
+/// is no failures, and so is an empty one: the earlier writer did not sync,
+/// so a crash could leave one behind. Fails closed: a non-empty file that
+/// does not parse is a fresh `LOCKOUT` from `now`, never no failures, so
+/// damaging the file can never reset the count. A file that cannot be read
+/// is an error naming it: a lock made afresh at every check would never end.
 fn read(dir: &Path, now: u64) -> Result<(State, bool)> {
     let file = dir.join(FILE);
     let bytes = match fs::read(&file) {
@@ -88,6 +89,9 @@ fn read(dir: &Path, now: u64) -> Result<(State, bool)> {
         Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok((State::default(), false)),
         Err(err) => return Err(named(&file, err)),
     };
+    if bytes.is_empty() {
+        return Ok((State::default(), false));
+    }
     Ok(match serde_json::from_slice(&bytes) {
         Ok(state) => (state, false),
         Err(_) => {
@@ -356,6 +360,17 @@ mod tests {
     #[test]
     fn a_missing_count_is_no_failures() {
         let dir = tempfile::tempdir().unwrap();
+
+        assert_eq!(remaining(dir.path()), None);
+        assert!(check(dir.path()).is_ok());
+    }
+
+    /// An empty count, as the earlier unsynced writer could leave after a
+    /// crash, is no failures, not a lockout.
+    #[test]
+    fn an_empty_count_is_no_failures() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join(FILE), b"").unwrap();
 
         assert_eq!(remaining(dir.path()), None);
         assert!(check(dir.path()).is_ok());

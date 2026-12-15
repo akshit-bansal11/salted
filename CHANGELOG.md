@@ -20,6 +20,7 @@ from GitHub on 2026-12-06 at the owner's request.
 ### Fixed
 
 - A damaged lockout file locks once and is then repaired; one that cannot be read at all shows an error naming the file instead of locking you out.
+- An empty lockout file, which the old app could leave after a crash, no longer locks you out for 15 minutes.
 - A damaged vault from the old app stops the move with an error naming it, and keeps a good backup beside it aside, instead of offering to create a new vault.
 - A failed import is undone, and an emptied file that could not be deleted is reported as such.
 - Delete confirmations no longer say "cannot be undone" when Undo is offered.
