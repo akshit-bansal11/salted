@@ -62,12 +62,17 @@ fn keygen(folder: &Path) -> Result<String, String> {
     write_private(&secret_path, secret.as_bytes()).map_err(|err| err.to_string())?;
     // create_new, like the secret: a key that appears after the check
     // above is never overwritten either.
-    fs::OpenOptions::new()
+    let written = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&public_path)
-        .and_then(|mut file| std::io::Write::write_all(&mut file, public.as_bytes()))
-        .map_err(|err| err.to_string())?;
+        .and_then(|mut file| std::io::Write::write_all(&mut file, public.as_bytes()));
+    if let Err(err) = written {
+        // The secret this run wrote has no public half, and would block the
+        // next keygen: it goes.
+        let _ = fs::remove_file(&secret_path);
+        return Err(err.to_string());
+    }
     Ok(format!(
         "wrote {} (keep it secret) and {}",
         secret_path.display(),
