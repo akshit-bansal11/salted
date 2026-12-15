@@ -47,4 +47,6 @@ Everything here is taken from the code in `crates/salted-core` and `app`; where 
 
 ## Reporting
 
-Open a [security advisory](https://github.com/akshit-bansal11/salted/security/advisories/new); it reaches the maintainer privately. If you cannot use GitHub, email support@makeitsalted.app with "Security" in the subject and no exploit details; you will get a private channel back. Please do not open a public issue for something exploitable.
+Open a [security advisory](https://github.com/akshit-bansal11/salted/security/advisories/new); it reaches the maintainer privately. If you cannot use GitHub, email support@makeitsalted.com with "Security" in the subject and no exploit details; you will get a private channel back. Please do not open a public issue for something exploitable.
+
+You will get an acknowledgement within 7 days, and a fix plan or a status update within 30 days.

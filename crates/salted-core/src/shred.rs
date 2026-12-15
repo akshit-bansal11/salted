@@ -480,24 +480,26 @@ mod imp {
 
     /// Renames, then marks for deletion, through the open handle: whatever
     /// the path names by now, only the file checked is touched. It goes
-    /// when the handle closes, and no other handle shares it. The new name
-    /// is a bare name relative to `folder` (from `open_folder`), the folder
-    /// checked before the overwrite, whatever its path names by now; the
-    /// caller keeps `folder` open until `file` has closed.
-    pub fn remove(_path: &Path, folder: &File, file: &File) -> Result<()> {
+    /// when the handle closes, and no other handle shares it. `_folder`
+    /// (from `open_folder`) is held, without delete sharing, so the folder
+    /// cannot move; the caller keeps it open until `file` has closed.
+    pub fn remove(path: &Path, _folder: &File, file: &File) -> Result<()> {
         let handle = file.as_raw_handle();
-        let name: Vec<u16> = OsStr::new(&random_name()).encode_wide().collect();
+        // kernel32 resolves a bare name against the current directory, not the
+        // file's folder, and refuses a RootDirectory for this call (error 87),
+        // so name the target in full, beside the original. The rename still
+        // moves only the file this handle holds.
+        let target = folder_of(path).join(random_name());
+        let name: Vec<u16> = OsStr::new(&target).encode_wide().collect();
         let header = mem::offset_of!(FILE_RENAME_INFO, FileName);
         let size = header + 2 * name.len() + 2;
-        // Zeroed: ReplaceIfExists false, a NUL after the name. u64s align
-        // it for the handle field.
+        // Zeroed: ReplaceIfExists false, no RootDirectory, a NUL after the
+        // name. u64s align it for the handle field.
         let mut buffer = vec![0u64; size.div_ceil(8)];
         let rename = buffer.as_mut_ptr().cast::<FILE_RENAME_INFO>();
         // SAFETY: the buffer is aligned, zeroed and holds the header, the
-        // name and its NUL; `folder` is an open folder handle, alive for the
-        // call, that the bare name is resolved against.
+        // name and its NUL.
         let renamed = unsafe {
-            (*rename).RootDirectory = folder.as_raw_handle();
             (*rename).FileNameLength = (2 * name.len()) as u32;
             let at = buffer.as_mut_ptr().cast::<u8>().add(header).cast::<u16>();
             std::ptr::copy_nonoverlapping(name.as_ptr(), at, name.len());
@@ -506,7 +508,9 @@ mod imp {
         if renamed == 0 {
             return Err(step("rename the original file")(io::Error::last_os_error()));
         }
-        let delete = FILE_DISPOSITION_INFO { DeleteFile: true };
+        let delete = FILE_DISPOSITION_INFO {
+            DeleteFile: true.into(),
+        };
         let size = mem::size_of::<FILE_DISPOSITION_INFO>() as u32;
         // SAFETY: an open handle with DELETE access, and the struct for this class.
         let marked = unsafe {
