@@ -4,7 +4,7 @@ One route: the landing page at `/`. The stack (Next.js static export, Tailwind, 
 
 **Canonical host: [makeitsalted.com](https://makeitsalted.com).** Deployed to Vercel from the repository root (not from `site/`), using the root `vercel.json`: it installs and builds in `site/`, serves `site/out`, and sets the security headers.
 
-It is **not** part of the app's quality gate: `bash scripts/check.sh` at the repository root checks only the app. The site's own gate and build run in `.github/workflows/site.yml` on every push and pull request that touches `site/`.
+It is **not** part of the app's quality gate: `bash scripts/check.sh` at the repository root checks only the app. The site's own gate and build run in the `site` job of `.github/workflows/ci.yml` on every push and pull request that touches `site/`.
 
 ## Running it
 

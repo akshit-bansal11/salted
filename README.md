@@ -10,8 +10,6 @@ There is no account, no sync and no server. The vault is a file on your disk, en
 
 This is **Salted 1.0.0, rebuilt from scratch** in 2026. It does not read the vaults or backups of the earlier app (1.0.0–1.1.0, 2025–2026), whose code is no longer published.
 
-**1.0.0 is not released yet.** Release links in this README work once it is.
-
 [![CI](https://github.com/akshit-bansal11/salted/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/akshit-bansal11/salted/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
