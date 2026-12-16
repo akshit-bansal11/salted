@@ -154,7 +154,7 @@ function Heading({
   return (
     <BlurFade>
       <p className="text-saffron-ink text-body-sm font-bold">{eyebrow}</p>
-      <h2 className="mt-2 max-w-[22ch] text-[2rem] leading-[1.08] font-black tracking-[-0.02em] md:text-5xl">
+      <h2 className="mt-2 max-w-[22ch] text-section leading-[1.08] font-black tracking-[-0.02em] md:text-5xl">
         {title}
       </h2>
       {children ? (
@@ -187,7 +187,7 @@ export default function Page() {
               <p className="bg-card shadow-card inline-flex rounded-full px-4 py-1.5 text-sm font-bold">
                 Local · Encrypted · Windows, macOS, Linux
               </p>
-              <h1 className="mt-6 max-w-[14ch] text-[2.75rem] leading-[1.02] font-black tracking-[-0.025em] sm:text-6xl lg:text-7xl">
+              <h1 className="mt-6 max-w-[14ch] text-hero leading-[1.02] font-black tracking-[-0.025em] sm:text-6xl lg:text-7xl">
                 Make it salted.
               </h1>
               <p className="text-dim mt-6 max-w-[56ch] text-lg leading-relaxed md:text-xl">
@@ -206,10 +206,7 @@ export default function Page() {
                 </Button>
               </div>
 
-              <ul
-                aria-label="What it does not need"
-                className="mt-8 flex flex-wrap gap-2"
-              >
+              <ul aria-label="Salted in short" className="mt-8 flex flex-wrap gap-2">
                 {["No account", "No cloud", "No telemetry", "MIT licensed"].map(
                   (item) => (
                     <li key={item}>

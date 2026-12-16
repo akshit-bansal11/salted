@@ -124,10 +124,82 @@ fn old_and_new() -> (tempfile::TempDir, PathBuf, Store) {
     let base = tempfile::tempdir().unwrap();
     let old = base.path().join(OLD_DIR);
     fs::create_dir(&old).unwrap();
-    fs::write(old.join(OLD_VAULT), b"old vault bytes").unwrap();
-    fs::write(old.join(OLD_BACKUP), b"old backup bytes").unwrap();
+    fs::write(old.join(OLD_VAULT), old_vault()).unwrap();
+    fs::write(old.join(OLD_BACKUP), old_backup()).unwrap();
     let store = Store::at(base.path().join(DIR));
     (base, old, store)
+}
+
+/// Two different files that parse as vaults: the old vault and its `.bak`.
+fn old_vault() -> Vec<u8> {
+    a_file_to_write().encode()
+}
+
+fn old_backup() -> Vec<u8> {
+    let mut file = a_file_to_write();
+    file.body = vec![6; 32];
+    file.encode()
+}
+
+/// The `.bak.orphan-` files in `dir`.
+fn orphans(dir: &Path) -> Vec<PathBuf> {
+    fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.to_string_lossy().contains(".bak.orphan-"))
+        .collect()
+}
+
+/// A damaged old vault is an error naming it, never a folder that looks
+/// empty; its good `.bak` is kept aside once, however often the app starts.
+#[test]
+fn a_damaged_old_vault_is_an_error_and_its_good_backup_is_kept_aside() {
+    let (_base, old, mut store) = old_and_new();
+    fs::write(old.join(OLD_VAULT), b"not a vault").unwrap();
+
+    let Err(Error::Corrupt(why)) = store.migrate_from(&old) else {
+        panic!("a damaged old vault is a Corrupt error");
+    };
+    assert!(matches!(store.migrate_from(&old), Err(Error::Corrupt(_))));
+
+    let kept = orphans(store.dir());
+    assert_eq!(kept.len(), 1);
+    assert_eq!(fs::read(&kept[0]).unwrap(), old_backup());
+    assert!(why.contains(&old.join(OLD_VAULT).display().to_string()));
+    assert!(why.contains(&kept[0].display().to_string()));
+    assert!(!store.exists());
+    assert!(!store.dir().join(BACKUP).exists());
+    assert!(!store.dir().join(MIGRATED).exists());
+    assert_eq!(store.migrated_from(), None);
+}
+
+#[test]
+fn a_damaged_old_vault_with_no_backup_is_an_error_that_keeps_nothing() {
+    let (_base, old, mut store) = old_and_new();
+    fs::write(old.join(OLD_VAULT), b"not a vault").unwrap();
+    fs::remove_file(old.join(OLD_BACKUP)).unwrap();
+
+    let Err(Error::Corrupt(why)) = store.migrate_from(&old) else {
+        panic!("a damaged old vault is a Corrupt error");
+    };
+
+    assert!(why.contains(&old.join(OLD_VAULT).display().to_string()));
+    assert!(orphans(store.dir()).is_empty());
+    assert!(!store.exists());
+    assert!(!store.dir().join(BACKUP).exists());
+    assert!(!store.dir().join(MIGRATED).exists());
+    assert_eq!(store.migrated_from(), None);
+}
+
+#[test]
+fn an_old_backup_that_does_not_parse_is_skipped() {
+    let (_base, old, mut store) = old_and_new();
+    fs::write(old.join(OLD_BACKUP), b"not a vault").unwrap();
+
+    store.migrate_from(&old).unwrap();
+
+    assert_eq!(fs::read(store.vault_path()).unwrap(), old_vault());
+    assert!(!store.dir().join(BACKUP).exists());
 }
 
 #[test]
@@ -166,17 +238,10 @@ fn migrating_keeps_an_orphaned_backup_aside() {
 
     store.migrate_from(&old).unwrap();
 
-    let orphans: Vec<_> = fs::read_dir(store.dir())
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.to_string_lossy().contains(".bak.orphan-"))
-        .collect();
+    let orphans = orphans(store.dir());
     assert_eq!(orphans.len(), 1);
     assert_eq!(fs::read(&orphans[0]).unwrap(), b"newer orphaned backup");
-    assert_eq!(
-        fs::read(store.dir().join(BACKUP)).unwrap(),
-        b"old backup bytes"
-    );
+    assert_eq!(fs::read(store.dir().join(BACKUP)).unwrap(), old_backup());
 }
 
 #[test]
@@ -185,11 +250,8 @@ fn migrates_when_only_the_old_vault_exists() {
 
     store.migrate_from(&old).unwrap();
 
-    assert_eq!(fs::read(store.vault_path()).unwrap(), b"old vault bytes");
-    assert_eq!(
-        fs::read(store.dir().join(BACKUP)).unwrap(),
-        b"old backup bytes"
-    );
+    assert_eq!(fs::read(store.vault_path()).unwrap(), old_vault());
+    assert_eq!(fs::read(store.dir().join(BACKUP)).unwrap(), old_backup());
     assert_eq!(store.migrated_from(), Some(old.join(OLD_VAULT).as_path()));
 }
 
@@ -212,8 +274,8 @@ fn leaves_the_old_files_byte_identical() {
 
     store.migrate_from(&old).unwrap();
 
-    assert_eq!(fs::read(old.join(OLD_VAULT)).unwrap(), b"old vault bytes");
-    assert_eq!(fs::read(old.join(OLD_BACKUP)).unwrap(), b"old backup bytes");
+    assert_eq!(fs::read(old.join(OLD_VAULT)).unwrap(), old_vault());
+    assert_eq!(fs::read(old.join(OLD_BACKUP)).unwrap(), old_backup());
     let mut left: Vec<_> = fs::read_dir(&old)
         .unwrap()
         .map(|entry| entry.unwrap().file_name())
@@ -333,6 +395,18 @@ fn the_unconfirmed_recovery_flag_sets_and_clears() {
     assert!(!store.recovery_unconfirmed());
 }
 
+/// A flag that cannot be written (here a folder in its place) is an error,
+/// and leaves no temporary file behind.
+#[test]
+fn a_recovery_flag_that_cannot_be_written_fails_cleanly() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::at(dir.path());
+    fs::create_dir(dir.path().join(UNCONFIRMED)).unwrap();
+
+    assert!(store.mark_recovery_unconfirmed("aa").is_err());
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
 /// A token for another key, or none, never clears the flag.
 #[test]
 fn only_the_token_of_the_pending_key_confirms_it() {
@@ -421,21 +495,29 @@ fn a_failed_forget_after_the_rename_still_reports_the_write() {
 fn taking_the_lock_sweeps_only_orphan_vault_temp_files() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::at(dir.path());
-    let orphan = dir.path().join("vault.salted.0123456789abcdef.tmp");
+    let orphans = [
+        "vault.salted.0123456789abcdef.tmp",
+        "vault.salted.bak.1123456789abcdef.tmp",
+        "vault.salted.lockout.2123456789abcdef.tmp",
+    ];
     let kept = [
-        "vault.salted.bak.0123456789abcdef.tmp",
         "vault.salted.FEDCBA9876543210.tmp", // upper case; different digits, since Windows and macOS file names ignore case
         "vault.salted.0123.tmp",
+        "vault.saltedx.3123456789abcdef.tmp",
         "notes.0123456789abcdef.tmp",
     ];
-    fs::write(&orphan, b"old ciphertext").unwrap();
+    for name in orphans {
+        fs::write(dir.path().join(name), b"old ciphertext").unwrap();
+    }
     for name in kept {
         fs::write(dir.path().join(name), b"keep").unwrap();
     }
 
     store.locked(|_| Ok(())).unwrap();
 
-    assert!(!orphan.exists());
+    for name in orphans {
+        assert!(!dir.path().join(name).exists(), "{name}");
+    }
     for name in kept {
         assert!(dir.path().join(name).exists(), "{name}");
     }

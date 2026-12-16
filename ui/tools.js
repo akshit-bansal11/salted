@@ -8,6 +8,7 @@ import {
   copyText,
   hooks,
   keyLabel,
+  keysWord,
   MASTER_FIELD,
   PASSWORD_HINT,
   projectNames,
@@ -341,7 +342,7 @@ async function truncateFlow() {
   });
   if (!ok || !out.snapshot) return;
   hooks.applySnapshot(out.snapshot);
-  say("All keys deleted.");
+  say(`Deleted all ${keysWord(keys)}.`);
 }
 
 /** @param {HTMLElement} resultBox */

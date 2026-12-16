@@ -73,8 +73,8 @@ fn an_nfd_password_unlocks_a_vault_made_with_its_nfc_form() {
     let (_dir, store) = store();
     store.create(ACCENT_NFC, false).unwrap();
 
-    assert!(store.unlock(ACCENT_NFD).is_ok());
-    assert!(store.verify_master(ACCENT_NFD).is_ok());
+    let (session, _) = store.unlock(ACCENT_NFD).unwrap();
+    assert!(session.master_check().verify(ACCENT_NFD).is_ok());
 }
 
 /// 1,200 characters as typed (decomposed accents), 600 in NFC: within
@@ -93,22 +93,36 @@ fn a_new_master_is_checked_in_the_form_its_key_comes_from() {
     assert!(store.unlock(&nfd).is_ok());
 }
 
-/// The re-ask needs no session: another `Store` on the same folder
-/// checks the password, and a wrong one counts toward the lockout.
+/// The re-ask runs apart from the session it was taken from, and a wrong
+/// password counts toward the lockout.
 #[test]
-fn the_master_password_is_verified_without_a_session() {
-    let (dir, store) = store();
+fn the_master_password_is_verified_apart_from_the_session() {
+    let (_dir, store) = store();
     store.create(MASTER, false).unwrap();
-    let other = Store::at(dir.path());
+    let check = store.unlock(MASTER).unwrap().0.master_check();
 
-    assert!(other.verify_master(MASTER).is_ok());
+    assert!(check.verify(MASTER).is_ok());
     assert!(matches!(
-        other.verify_master(OTHER),
+        check.verify(OTHER),
         Err(Error::WrongPassword {
             attempts_left: 9,
             ..
         })
     ));
+}
+
+/// A vault swapped in on disk, with a password the swapper knows, is
+/// `Stale` to the re-ask: its own password never passes it.
+#[test]
+fn a_swapped_vault_is_stale_to_the_master_password_check() {
+    let (_other_dir, other) = store();
+    other.create(OTHER, false).unwrap();
+    let (_dir, store) = store();
+    store.create(MASTER, false).unwrap();
+    let check = store.unlock(MASTER).unwrap().0.master_check();
+    fs::copy(other.vault_path(), store.vault_path()).unwrap();
+
+    assert!(matches!(check.verify(OTHER), Err(Error::Stale)));
 }
 
 #[test]

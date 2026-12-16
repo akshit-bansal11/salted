@@ -34,6 +34,9 @@ const LINKED: &str = concat!(
     "The original file has other hard links; ",
     "overwriting it would change them too, so Salted left it alone."
 );
+const NOT_DELETED: &str =
+    "The original was overwritten and emptied but not deleted: delete the empty file yourself.";
+const NOT_WHOLE: &str = "The original may be partly overwritten now: delete it yourself.";
 /// Bytes of noise written per call.
 const CHUNK: u64 = 64 * 1024;
 
@@ -125,15 +128,19 @@ fn shred_file(
     // Before anything is written: a folder the delete cannot go through
     // (a link, say) fails while the file is still whole.
     let folder = imp::open_folder(path, &file)?;
-    let overwriting = step("overwrite the original file");
+    // From here noise may be on disk: the file no longer hashes as the one
+    // imported, so a failure is `Emptied`, never offered for another try.
+    let overwriting = written("overwrite the original file");
     overwrite(&mut file, len).map_err(&overwriting)?;
     after_overwrite(&mut file).map_err(&overwriting)?;
     file.sync_all()
-        .map_err(step("write the overwritten file to disk"))?;
-    file.set_len(0).map_err(step("empty the original file"))?;
+        .map_err(written("write the overwritten file to disk"))?;
+    file.set_len(0)
+        .map_err(written("empty the original file"))?;
     file.sync_all()
-        .map_err(step("write the emptied file to disk"))?;
-    let removed = imp::remove(path, &folder, &file);
+        .map_err(|err| Error::Emptied(format!("{NOT_DELETED} {err}")))?;
+    let removed = imp::remove(path, &folder, &file)
+        .map_err(|err| Error::Emptied(format!("{NOT_DELETED} {err}")));
     // The file closes (on Windows: is deleted) while its folder is still
     // held, so the folder cannot move before the delete lands.
     drop(file);
@@ -152,6 +159,22 @@ fn folder_of(path: &Path) -> &Path {
 fn step(what: &'static str) -> impl Fn(io::Error) -> Error {
     move |err| {
         let message = format!("Salted could not {what}: {err}");
+        Error::Io(io::Error::new(err.kind(), message))
+    }
+}
+
+/// A failure once noise may have been written.
+fn written(what: &'static str) -> impl Fn(io::Error) -> Error {
+    move |err| Error::Emptied(format!("Salted could not {what}: {err}. {NOT_WHOLE}"))
+}
+
+/// A delete that failed after the rename: names where the emptied file is.
+fn not_deleted(renamed: &Path) -> impl Fn(io::Error) -> Error + '_ {
+    move |err| {
+        let message = format!(
+            "Salted could not delete the original file, now named {}: {err}",
+            renamed.display()
+        );
         Error::Io(io::Error::new(err.kind(), message))
     }
 }
@@ -212,7 +235,7 @@ mod imp {
         path::Path,
     };
 
-    use super::{FOLDER_IS_LINK, Kind, NOT_THE_ONE, folder_of, random_name, step};
+    use super::{FOLDER_IS_LINK, Kind, NOT_THE_ONE, folder_of, not_deleted, random_name, step};
     use crate::{Error, Result};
 
     /// O_NOFOLLOW: a link fails to open (`is_link_error`). O_NONBLOCK: a
@@ -286,9 +309,11 @@ mod imp {
     /// meanwhile is never the one deleted.
     pub fn remove(path: &Path, dir: &File, file: &File) -> Result<()> {
         let renaming = step("rename the original file");
-        let deleting = step("delete the original file");
+        let random = random_name();
+        let renamed = folder_of(path).join(&random);
+        let deleting = not_deleted(&renamed);
         let old = name_of(path).map_err(&renaming)?;
-        let new = c_name(random_name().as_bytes()).map_err(&renaming)?;
+        let new = c_name(random.as_bytes()).map_err(&renaming)?;
         let held = stat_fd(file).map_err(&renaming)?;
         if !same(&stat_at(dir, &old).map_err(&renaming)?, &held) {
             return Err(Error::Unsupported(NOT_THE_ONE));
@@ -368,7 +393,7 @@ mod imp {
         System::SystemServices::{IO_REPARSE_TAG_MOUNT_POINT, IO_REPARSE_TAG_SYMLINK},
     };
 
-    use super::{FOLDER_IS_LINK, Kind, NOT_THE_ONE, folder_of, random_name, step};
+    use super::{FOLDER_IS_LINK, Kind, NOT_THE_ONE, folder_of, not_deleted, random_name, step};
     use crate::{Error, Result};
 
     /// For the shred: the link itself, never what it names, opened for
@@ -522,7 +547,7 @@ mod imp {
             )
         };
         if marked == 0 {
-            return Err(step("delete the original file")(io::Error::last_os_error()));
+            return Err(not_deleted(&target)(io::Error::last_os_error()));
         }
         Ok(())
     }
@@ -739,5 +764,39 @@ mod tests {
 
         assert!(refused.is_err());
         assert_eq!(fs::read(real.join("secret.txt")).unwrap(), MARKER);
+    }
+
+    /// A failure once noise is written is `Emptied`, never retryable: a
+    /// retry would find the file changed and wrongly say it was left alone.
+    #[test]
+    fn a_failure_after_the_overwrite_is_reported_as_emptied() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = file_with(dir.path(), MARKER);
+        let (_, stamp) = read_text_file(&path).unwrap();
+
+        let failed = shred_file(&path, &stamp, |_| Err(io::Error::other("injected")));
+
+        assert!(matches!(failed, Err(Error::Emptied(_))));
+        assert!(!holds_marker(&fs::read(&path).unwrap()));
+    }
+
+    /// A delete that fails once the file is emptied (here another file was
+    /// put at its path) says so, as `Emptied`, not as a retryable error.
+    #[cfg(unix)]
+    #[test]
+    fn a_delete_that_fails_after_emptying_is_reported_as_emptied() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = file_with(dir.path(), MARKER);
+        let moved = dir.path().join("moved.txt");
+        let (_, stamp) = read_text_file(&path).unwrap();
+
+        let failed = shred_file(&path, &stamp, |_| {
+            fs::rename(&path, &moved)?;
+            fs::write(&path, b"another file")
+        });
+
+        assert!(matches!(failed, Err(Error::Emptied(_))));
+        assert_eq!(fs::read(&moved).unwrap(), b"");
+        assert_eq!(fs::read(&path).unwrap(), b"another file");
     }
 }

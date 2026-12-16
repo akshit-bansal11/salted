@@ -257,17 +257,21 @@ impl Store {
         })
     }
 
-    /// Asks for the master password again, before an action that takes a
-    /// copy away or cannot be undone. A wrong one counts toward the lockout.
-    /// Needs no session: the caller checks that one is open, and need not
-    /// hold its own state while Argon2 runs.
-    pub fn verify_master(&self, master: &str) -> Result<()> {
+    /// `MasterCheck::verify`, under one file lock: the file read is the one
+    /// `kek` must open (else `Stale`) and the one the password is checked
+    /// against, so a vault swapped in between cannot pass with its own
+    /// password. A wrong one counts toward the lockout.
+    fn verify_master(&self, kek: &Key, master: &str) -> Result<()> {
         self.locked(|store| {
-            lockout::check(store.dir())?;
             let file = store.read()?;
-            let slot = file
-                .slot(SlotKind::Password)
-                .ok_or_else(|| corrupt("The vault has no password slot."))?;
+            if file.version != Version::V2 {
+                return Err(Error::Stale);
+            }
+            let slot = file.slot(SlotKind::Password).ok_or(Error::Stale)?;
+            if unwrap_slot(&file, slot, kek)?.is_none() {
+                return Err(Error::Stale);
+            }
+            lockout::check(store.dir())?;
             if open_password_slot(&file, slot, master)?.is_none() {
                 return Err(lockout::fail(store.dir()));
             }
@@ -378,7 +382,31 @@ pub struct Session {
     body: Body,
 }
 
+/// Asks for the master password again, before an action that takes a copy
+/// away or cannot be undone. Taken from the session while the caller holds
+/// its own state; `verify` then runs Argon2 without it. Holds a copy of the
+/// session's key, zeroed when dropped.
+pub struct MasterCheck {
+    store: Store,
+    kek: Key,
+}
+
+impl MasterCheck {
+    /// `Stale` unless the session's key opens the vault on disk; then the
+    /// master password must open that same file.
+    pub fn verify(&self, master: &str) -> Result<()> {
+        self.store.verify_master(&self.kek, master)
+    }
+}
+
 impl Session {
+    pub fn master_check(&self) -> MasterCheck {
+        MasterCheck {
+            store: self.store.clone(),
+            kek: self.kek.clone(),
+        }
+    }
+
     /// Every entry, in the order it was added.
     pub fn entries(&self) -> &[Entry] {
         &self.body.entries

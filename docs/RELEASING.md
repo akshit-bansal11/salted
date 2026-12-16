@@ -55,3 +55,10 @@ Because of step 4, a hand-run dry run of the release workflow from a branch buil
    5. Commit the filled `InstallerSha256` into `packaging/winget/X.Y.Z/MakeItSalted.Salted.installer.yaml`, so the repo records what was submitted.
 
 If something goes wrong after the tag: delete the draft at `https://github.com/akshit-bansal11/salted/releases`, delete the tag (`git push origin :refs/tags/salted-vX.Y.Z` and `git tag -d salted-vX.Y.Z`), fix, and tag again.
+
+If something goes wrong after you published (a bad build, a wrong file, a key that may have leaked):
+
+1. Open `https://github.com/akshit-bansal11/salted/releases`, click the pencil on the release, tick **Set as a pre-release**, click **Update release**. It no longer shows as the latest release, so `releases/latest` links stop pointing at it. Delete it only once the fixed version is up, so the page never has nothing to download.
+2. Do not reuse the version number. Fix the problem, then release `X.Y.(Z+1)` from the top of this section, with a `CHANGELOG.md` line saying what was wrong.
+3. If winget already has the bad version, close its pull request at `https://github.com/microsoft/winget-pkgs/pulls` if it is still open. If it was merged, submit the fixed version the same way.
+4. If `release-key.secret` may have leaked, follow step 5 of "Make the release key pair": make a new key and ship it in a new app release, which users install by checksum.

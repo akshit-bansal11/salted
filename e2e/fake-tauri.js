@@ -367,8 +367,8 @@
       fake.imported = null;
       return null;
     },
-    export_note_plain: ({ id }) => {
-      const note = needOpen() ?? findNote(id);
+    export_note_plain: ({ id, master }) => {
+      const note = needOpen() ?? needMaster(master) ?? findNote(id);
       if (note instanceof Promise) return note;
       if (fake.exportResult) fake.exported.push({ title: note.title, text: note.text });
       return fake.exportResult;

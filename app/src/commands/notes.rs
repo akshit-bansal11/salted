@@ -2,14 +2,14 @@
 
 use std::path::Path;
 
-use salted_core::{MAX_TITLE_CHARS, read_text_file};
+use salted_core::{Error, MAX_TITLE_CHARS, Session, read_text_file};
 use tauri::{AppHandle, State, WebviewWindow};
 
 use crate::{
     AppState, Pending, blocking, dialog,
     dto::{self, Created, Failure, Imported, NoteText, Snapshot},
     file_dialog::Purpose,
-    mutate, mutate_with,
+    mutate, mutate_with, verified,
 };
 
 const NOTHING_TO_SHRED: &str = "Nothing to delete: the imported file is no longer remembered.";
@@ -105,12 +105,16 @@ pub async fn import_text_file(
         let before = inner.modified();
         let session = inner.session()?;
         let id = session.create_note(&title, &text)?;
-        let has_recovery = session.refresh()?;
-        if session.note(&id)?.text != *text {
-            return Err(Failure::io(
-                "The note did not read back from the vault as imported, so keep the original.",
-            ));
-        }
+        let has_recovery = match read_back(session, &id, &text) {
+            Ok(has_recovery) => has_recovery,
+            Err(failure) => {
+                // Taken out again, so another try does not add a second
+                // copy. Best effort: should this fail too, a retry leaves a
+                // duplicate note, never a lost one.
+                let _ = session.delete_note(&id);
+                return Err(failure);
+            }
+        };
         inner.seen = before;
         inner.has_recovery = has_recovery;
         inner.imported = Some(Pending {
@@ -126,6 +130,18 @@ pub async fn import_text_file(
         }))
     })
     .await
+}
+
+/// Re-reads the vault from disk and checks that note `id` holds `text`.
+/// Whether the vault has a recovery key, when it does.
+fn read_back(session: &mut Session, id: &str, text: &str) -> Result<bool, Failure> {
+    let has_recovery = session.refresh()?;
+    if session.note(id)?.text != text {
+        return Err(Failure::io(
+            "The note did not read back from the vault as imported, so keep the original.",
+        ));
+    }
+    Ok(has_recovery)
 }
 
 /// Overwrites and deletes the file just imported, once. Only the file this
@@ -147,7 +163,12 @@ pub fn shred_imported(state: State<'_, AppState>) -> Result<(), Failure> {
     let session = inner.session()?;
     let shredded = session.shred_imported(&pending.path, &pending.stamp, &pending.note);
     inner.seen = before;
-    if shredded.is_err() {
+    // An emptied original is no longer the file imported: forgotten, since
+    // another try could only refuse it.
+    if shredded
+        .as_ref()
+        .is_err_and(|err| !matches!(err, Error::Emptied(_)))
+    {
         inner.imported = Some(pending);
     }
     Ok(shredded?)
@@ -159,17 +180,19 @@ pub fn forget_imported(state: State<'_, AppState>) {
     state.lock().imported = None;
 }
 
-/// Asks where to save, then writes the note's text unencrypted; the page
-/// has warned first. `false` when cancelled. A place inside the data folder
-/// is refused, as for a backup.
+/// Asks for the master password again, then where to save, then writes the
+/// note's text unencrypted; the page has warned first. `false` when
+/// cancelled. A place inside the data folder is refused, as for a backup.
 #[tauri::command]
 pub async fn export_note_plain(
     app: AppHandle,
     window: WebviewWindow,
     id: String,
+    master: String,
 ) -> Result<bool, Failure> {
     let handle = app.clone();
     blocking(app, move |state| {
+        verified(state, &master)?;
         // Not held across the dialog.
         let suggested = dto::note_file_name(&state.lock().session()?.note(&id)?.title);
         let Some(dest) = dialog(&handle, window, Purpose::SaveNote, suggested)? else {

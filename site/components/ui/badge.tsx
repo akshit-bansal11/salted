@@ -4,7 +4,7 @@ import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
 const badgeVariants = cva(
-  "inline-flex w-fit shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[0.8125rem] leading-none font-bold whitespace-nowrap",
+  "inline-flex w-fit shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-caption leading-none font-bold whitespace-nowrap",
   {
     variants: {
       // A pill, sentence case. Text on a tinted fill is ink or accent, never dim: dim on

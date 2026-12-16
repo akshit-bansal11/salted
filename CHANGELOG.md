@@ -10,6 +10,23 @@ from GitHub on 2026-12-06 at the owner's request.
 
 ## [Unreleased]
 
+### Changed
+
+- Exporting a note as plain text asks for the master password again, as backup export does.
+- Deleting a project asks you to type its name.
+- Each project keeps its own filter, selection and scroll position when you switch away and back.
+- Ctrl+Z undoes the last delete; rows slide into place on reorder and undo (instant with reduced motion).
+
+### Fixed
+
+- A damaged lockout file locks once and is then repaired; one that cannot be read at all shows an error naming the file instead of locking you out.
+- An empty lockout file, which the old app could leave after a crash, no longer locks you out for 15 minutes.
+- A damaged vault from the old app stops the move with an error naming it, and keeps a good backup beside it aside, instead of offering to create a new vault.
+- A failed import is undone, and an emptied file that could not be deleted is reported as such.
+- Delete confirmations no longer say "cannot be undone" when Undo is offered.
+- Asking for the master password again checks it against the vault this window opened: a vault swapped in on disk is refused instead of passing with its own password.
+- A shred that fails after writing over the original says it may be partly overwritten, instead of a retry claiming the file was left alone; an emptied file that could not be deleted is named by its new path.
+
 ## [1.0.0] - 2026-12-15
 
 ### Added

@@ -31,6 +31,17 @@ test("vault sheet fits a 640 px window", async ({ page }) => {
   await expectNoSideScroll(page);
 });
 
+test.describe("beside the sidebar at 800 px", () => {
+  test.use({ viewport: { width: 800, height: 600 } });
+
+  test("the Updated column gives way to the date under the key name", async ({ page }) => {
+    await openVault(page);
+    await expect(page.getByRole("columnheader", { name: "Updated" })).toBeHidden();
+    await expect(page.locator(".when-inline").first()).toBeVisible();
+    await expectNoSideScroll(page);
+  });
+});
+
 test("vault sheet fits with a long value revealed", async ({ page }) => {
   const long = "x".repeat(200);
   await openVault(page, { rows: [["default", "LONG_VALUE", long]] });

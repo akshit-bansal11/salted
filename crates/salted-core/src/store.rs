@@ -147,6 +147,10 @@ impl Store {
     /// vault and `old_dir` has `vault.saltcellar`, copies it (and its `.bak`)
     /// in as `vault.salted`. Each copy goes to a temporary file, is synced and
     /// renamed, and the vault lands last, so a crash leaves no half vault.
+    /// Only a file that parses as a vault is copied: a `.bak` that does not
+    /// is skipped, and a vault that does not is an error naming it, with its
+    /// `.bak` kept aside when that parses (`keep_old_backup`), so the app
+    /// never offers a new vault in its place.
     /// The old files are only read, never changed or deleted.
     pub fn migrate_from(&mut self, old_dir: &Path) -> Result<()> {
         let old_vault = old_dir.join(OLD_VAULT);
@@ -164,14 +168,20 @@ impl Store {
             if store.exists() {
                 return Ok(false);
             }
+            let old_backup = old_dir.join(OLD_BACKUP);
+            let Some(vault) = read_if_vault(&old_vault)? else {
+                let kept = store.keep_old_backup(&old_backup)?;
+                return Err(old_vault_damaged(&old_vault, kept.as_deref()));
+            };
             // A `.bak` with no vault beside it may be the only copy of newer
             // secrets than the old vault: kept aside, never copied over.
             store.keep_orphan_backup()?;
-            let old_backup = old_dir.join(OLD_BACKUP);
-            if old_backup.is_file() {
-                copy_atomically(&old_backup, &store.dir.join(BACKUP), &|_| true)?;
+            if old_backup.is_file()
+                && let Some(backup) = read_if_vault(&old_backup)?
+            {
+                write_atomically(&store.dir.join(BACKUP), &backup, &|_| true)?;
             }
-            copy_atomically(&old_vault, &store.vault_path(), &|_| true)?;
+            write_atomically(&store.vault_path(), &vault, &|_| true)?;
             Ok(true)
         })?;
         if copied {
@@ -234,7 +244,7 @@ impl Store {
         work(self)
     }
 
-    /// Deletes `vault.salted.<16 hex>.tmp` files a crash left behind. Best
+    /// Deletes the temporary files (`is_vault_temp`) a crash left behind. Best
     /// effort, and nothing else in the folder is touched.
     fn sweep_temp_files(&self) {
         let Ok(entries) = fs::read_dir(&self.dir) else {
@@ -267,6 +277,33 @@ impl Store {
         fs::rename(&backup, &kept)?;
         let _ = sync_dir(&kept);
         Ok(Some(kept))
+    }
+
+    /// For an old vault that does not parse: its `.bak` at `old_backup`,
+    /// when that parses, is kept aside here as an orphan
+    /// (`keep_orphan_backup`), never copied in as the vault. An identical
+    /// orphan kept at an earlier start is reused. Call holding the lock.
+    fn keep_old_backup(&self, old_backup: &Path) -> Result<Option<PathBuf>> {
+        if !old_backup.is_file() {
+            return Ok(None);
+        }
+        let Some(backup) = read_if_vault(old_backup)? else {
+            return Ok(None);
+        };
+        let orphan = format!("{BACKUP}.orphan-");
+        for entry in fs::read_dir(&self.dir)?.flatten() {
+            let path = entry.path();
+            let named = entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.starts_with(&orphan));
+            if named && fs::read(&path).is_ok_and(|bytes| bytes == backup) {
+                return Ok(Some(path));
+            }
+        }
+        self.keep_orphan_backup()?;
+        write_atomically(&self.dir.join(BACKUP), &backup, &|_| true)?;
+        self.keep_orphan_backup()
     }
 
     /// Drops the flag files, which describe a vault that is no longer here.
@@ -374,11 +411,10 @@ impl Store {
     /// Set before the slot is written, so a crash, or an app that locks
     /// before the key is shown, is noticed at the next unlock.
     /// The flag holds `token` (`IssuedKey::token`), naming the key it is for.
+    /// Written through a synced temporary file and a rename, so a crash never
+    /// leaves a flag naming no key.
     pub(crate) fn mark_recovery_unconfirmed(&self, token: &str) -> Result<()> {
-        let mut flag = create_private(&self.dir.join(UNCONFIRMED))?;
-        flag.write_all(token.as_bytes())?;
-        flag.sync_all()?;
-        Ok(())
+        write_atomically(&self.dir.join(UNCONFIRMED), token.as_bytes(), &|_| true)
     }
 
     /// The token in the flag, when it is set.
@@ -518,15 +554,18 @@ fn rename_or_remove(temp: &Path, to: &Path) -> std::io::Result<()> {
     renamed
 }
 
-/// `vault.salted.` then the 16 lower-case hex digits of `temp_beside`, then `.tmp`.
+/// The name `temp_beside` gives a file in the data folder: `vault.salted.`,
+/// optionally the rest of that file's name and a dot (`bak.`, `lockout.`),
+/// then the 16 lower-case hex digits, then `.tmp`.
 fn is_vault_temp(name: &str) -> bool {
-    let Some(hex) = name
+    let Some(rest) = name
         .strip_prefix(VAULT)
         .and_then(|rest| rest.strip_prefix('.'))
         .and_then(|rest| rest.strip_suffix(".tmp"))
     else {
         return false;
     };
+    let hex = rest.rsplit_once('.').map_or(rest, |(_, hex)| hex);
     hex.len() == 16 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
@@ -551,13 +590,48 @@ fn temp_beside(path: &Path) -> PathBuf {
 /// `to` is either as it was or complete. What reached the disk must equal
 /// `from` and pass `check` before the rename. `from` is only read.
 fn copy_atomically(from: &Path, to: &Path, check: &dyn Fn(&[u8]) -> bool) -> Result<()> {
-    let bytes = read_vault_file(from)?;
+    write_atomically(to, &read_vault_file(from)?, check)
+}
+
+/// Writes `bytes` to `to` the same way: a synced temporary file beside it
+/// that must read back as `bytes` and pass `check`, then a rename.
+pub(crate) fn write_atomically(
+    to: &Path,
+    bytes: &[u8],
+    check: &dyn Fn(&[u8]) -> bool,
+) -> Result<()> {
     let temp = temp_beside(to);
-    let copied = write_and_rename(&temp, to, &bytes, check);
-    if copied.is_err() {
+    let written = write_and_rename(&temp, to, bytes, check);
+    if written.is_err() {
         let _ = fs::remove_file(&temp);
     }
-    copied
+    written
+}
+
+/// The file at `path` when it parses as a vault, `None` when it does not.
+fn read_if_vault(path: &Path) -> Result<Option<Vec<u8>>> {
+    let bytes = read_vault_file(path)?;
+    Ok(VaultFile::parse(&bytes).is_ok().then_some(bytes))
+}
+
+/// An old vault that does not parse, so it was not moved, and the `.bak`
+/// copy kept aside, if there is one.
+fn old_vault_damaged(old_vault: &Path, kept: Option<&Path>) -> Error {
+    let damaged = format!(
+        "The old vault {} is damaged, so it was not moved.",
+        old_vault.display()
+    );
+    Error::Corrupt(match kept {
+        Some(kept) => format!(
+            "{damaged} Its backup reads as a vault and was copied to {}. Move the damaged \
+             vault elsewhere, then restore from that copy.",
+            kept.display()
+        ),
+        None => format!(
+            "{damaged} No backup of it reads as a vault. Move it elsewhere to start Salted \
+             without it."
+        ),
+    })
 }
 
 fn write_and_rename(

@@ -14,6 +14,7 @@ use std::{
     env,
     ffi::OsString,
     fs,
+    io::Write,
     path::{Path, PathBuf},
     process::ExitCode,
 };
@@ -59,8 +60,14 @@ fn keygen(folder: &Path) -> Result<String, String> {
         ));
     }
     let (secret, public) = release::generate();
-    write_private(&secret_path, secret.as_bytes()).map_err(|err| err.to_string())?;
-    fs::write(&public_path, public).map_err(|err| err.to_string())?;
+    write_new(&secret_path, secret.as_bytes(), private_options())?;
+    // create_new, like the secret: a key that appears after the check
+    // above is never overwritten either.
+    if let Err(err) = write_new(&public_path, public.as_bytes(), fs::OpenOptions::new()) {
+        // The secret this run wrote has no public half, and would block the
+        // next keygen: it goes.
+        return Err(undo(&secret_path, err));
+    }
     Ok(format!(
         "wrote {} (keep it secret) and {}",
         secret_path.display(),
@@ -89,13 +96,110 @@ fn verify(public: &Path, file: &Path, sig: &Path) -> Result<String, String> {
     Ok("signature OK: Ed25519 and ML-DSA-87 both verify".into())
 }
 
-fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+/// Options for a file only its owner may read (Unix; on Windows the
+/// folder's permissions apply).
+fn private_options() -> fs::OpenOptions {
     let mut options = fs::OpenOptions::new();
-    options.write(true).create_new(true);
+    options.write(true);
     #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options
+}
+
+/// Writes and syncs `bytes` to a new file, never over one. A file this run
+/// created but could not fill goes: a partial key would block the next
+/// keygen.
+fn write_new(path: &Path, bytes: &[u8], mut options: fs::OpenOptions) -> Result<(), String> {
+    let failed = |err: std::io::Error| format!("{}: {err}", path.display());
+    let mut file = options
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(failed)?;
+    let written = file.write_all(bytes).and_then(|()| file.sync_all());
+    drop(file);
+    written.map_err(|err| undo(path, failed(err)))
+}
+
+/// Deletes a file this run created, after `why`. A delete that fails is
+/// reported with it, never swallowed: the file would block the next keygen.
+fn undo(path: &Path, why: String) -> String {
+    match fs::remove_file(path) {
+        Ok(()) => why,
+        Err(err) => format!(
+            "{why}; {} could not be removed, so delete it yourself: {err}",
+            path.display()
+        ),
     }
-    std::io::Write::write_all(&mut options.open(path)?, bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An empty folder of the system's temporary folder, for this test and run.
+    fn scratch(name: &str) -> PathBuf {
+        let dir = env::temp_dir().join(format!("salted-sign-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// Makes a key pair in `dir`, then signs `message` there as `file`.
+    fn signed(dir: &Path, message: &[u8]) -> (PathBuf, PathBuf, PathBuf) {
+        keygen(dir).unwrap();
+        let secret = fs::read_to_string(dir.join("release-key.secret")).unwrap();
+        let file = dir.join("file");
+        let sig = dir.join("file.sig");
+        fs::write(&file, message).unwrap();
+        fs::write(&sig, release::sign(&secret, message).unwrap()).unwrap();
+        (dir.join("release-key.pub"), file, sig)
+    }
+
+    #[test]
+    fn keygen_never_overwrites_a_key() {
+        let dir = scratch("keygen");
+        keygen(&dir).unwrap();
+        let secret = fs::read(dir.join("release-key.secret")).unwrap();
+        let public = fs::read(dir.join("release-key.pub")).unwrap();
+
+        assert!(keygen(&dir).is_err());
+        assert_eq!(fs::read(dir.join("release-key.secret")).unwrap(), secret);
+        assert_eq!(fs::read(dir.join("release-key.pub")).unwrap(), public);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A partial key is deleted, and a delete that fails is reported.
+    #[test]
+    fn undo_deletes_the_file_or_says_it_could_not() {
+        let dir = scratch("undo");
+        let partial = dir.join("release-key.pub");
+        fs::write(&partial, b"half").unwrap();
+
+        assert_eq!(undo(&partial, "write failed".into()), "write failed");
+        assert!(!partial.exists());
+        let kept = undo(&partial, "write failed".into());
+        assert!(kept.starts_with("write failed; "));
+        assert!(kept.contains("delete it yourself"));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn verify_accepts_a_signature_of_the_generated_key() {
+        let dir = scratch("verify-ok");
+        let (public, file, sig) = signed(&dir, b"SHA512SUMS");
+
+        assert!(verify(&public, &file, &sig).is_ok());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn verify_refuses_a_changed_file() {
+        let dir = scratch("verify-changed");
+        let (public, file, sig) = signed(&dir, b"SHA512SUMS");
+        fs::write(&file, b"SHA512SUMS changed").unwrap();
+
+        assert!(verify(&public, &file, &sig).is_err());
+        fs::remove_dir_all(&dir).unwrap();
+    }
 }

@@ -120,7 +120,7 @@ export function renderVault() {
     type: "search",
     autocomplete: "off",
     spellcheck: "false",
-    placeholder: "Search key names",
+    placeholder: "For example STRIPE",
   });
   const searchLabel = h(
     "label",
@@ -188,7 +188,7 @@ export function renderVault() {
 
   const sidebar = h(
     "aside",
-    { class: "sidebar", id: uid("sidebar"), "aria-label": "Sidebar" },
+    { class: "sidebar", "aria-label": "Sidebar" },
     brand(),
     h("div", { class: "group-head" }, h("span", {}, "Projects"), newProject),
     nav,
@@ -200,16 +200,7 @@ export function renderVault() {
       sideRow("gear", "Settings", shortcut("Mod", ","), () => openSettings()),
     ),
   );
-  menuButton.setAttribute("aria-controls", sidebar.id);
-  menuButton.addEventListener("click", () => setNav(!view?.root.classList.contains("nav-open")));
-  sidebar.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && view?.root.classList.contains("nav-open")) {
-      event.preventDefault();
-      setNav(false);
-    }
-  });
-  const scrim = h("div", { class: "scrim" });
-  scrim.addEventListener("click", () => setNav(false));
+  menuButton.addEventListener("click", () => setNav(true));
   const sheet = h(
     "section",
     { class: "sheet", "aria-labelledby": headingId },
@@ -227,7 +218,6 @@ export function renderVault() {
     "div",
     { class: "vault" },
     sidebar,
-    scrim,
     h(
       "header",
       { class: "topbar" },

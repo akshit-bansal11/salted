@@ -12,7 +12,10 @@
 //! operation takes the vault's file lock, never the other way round. Work
 //! that needs only the store (create, unlock, recover, restore, the master
 //! password re-ask) runs without the state lock, so a slow unlock in another
-//! window stalls nothing here.
+//! window stalls nothing here. Changing the master password or the recovery
+//! key is the exception: its new Argon2 key is derived holding the state
+//! lock, because it changes the open session, so this window's other
+//! requests wait for it.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -228,15 +231,14 @@ fn bounded(master: &str) -> Result<(), Failure> {
 /// Asks for the master password again before anything that adds a way in,
 /// takes a copy away, or cannot be undone. Only while unlocked; the state
 /// lock is released before Argon2 runs, so a lock on sleep or screen lock
-/// (`lock_now`) never waits for it.
+/// (`lock_now`) never waits for it. Under one file lock, the session's key
+/// must open the vault on disk and the password is checked against that
+/// same read, so a vault swapped on disk is `Stale`, never checked as if it
+/// were this one.
 fn verified(state: &AppState, master: &str) -> Result<(), Failure> {
     bounded(master)?;
-    let store = {
-        let mut inner = state.lock();
-        inner.session()?;
-        inner.store()?.clone()
-    };
-    Ok(store.verify_master(master)?)
+    let check = state.lock().session()?.master_check();
+    Ok(check.verify(master)?)
 }
 
 /// Runs `work` on the main thread, where native dialogs belong (macOS allows
@@ -433,15 +435,16 @@ fn main() {
         //   save, delete_key, delete_project,
         //   read_note, create_note, update_note,
         //   delete_note, search_notes,
-        //   import_text_file, export_note_plain
+        //   import_text_file
         //   shred_imported                        unlocked session; only the
         //                                         file this side remembered
         //   forget_imported                       none: only forgets a path
         //   confirm_recovery                      none: no unlocked session; clears
         //                                         the unconfirmed-key flag only when
         //                                         the token names that key
-        //   export_backup, change_master,         unlocked session and the
-        //   set_recovery, truncate                master password asked again
+        //   export_backup, export_note_plain,     unlocked session and the
+        //   change_master, set_recovery,          master password asked again
+        //   truncate
         .invoke_handler(tauri::generate_handler![
             commands::vault::status,
             commands::vault::check_password,
@@ -499,6 +502,30 @@ mod tests {
     use super::*;
 
     const MINUTE: Duration = Duration::from_secs(60);
+
+    /// The value of `const <name> = a * b ...;` in a page script.
+    fn page_constant(script: &str, name: &str) -> u64 {
+        let start = format!("const {name} = ");
+        let value = script
+            .lines()
+            .find_map(|line| line.trim_start_matches("export ").strip_prefix(&start))
+            .unwrap_or_else(|| panic!("no {start} in the page"));
+        value
+            .trim_end_matches(';')
+            .split('*')
+            .map(|factor| factor.trim().replace('_', "").parse::<u64>().unwrap())
+            .product()
+    }
+
+    /// The page keeps its own copy of these limits; it must match.
+    #[test]
+    fn the_page_limits_match_the_rust_ones() {
+        let idle_ms = page_constant(include_str!("../../ui/state.js"), "IDLE_LOCK_MS");
+        let note_bytes = page_constant(include_str!("../../ui/notes.js"), "MAX_NOTE_BYTES");
+
+        assert_eq!(u128::from(idle_ms), IDLE_LOCK.as_millis());
+        assert_eq!(note_bytes, salted_core::MAX_TEXT_BYTES as u64);
+    }
 
     /// Fails to build if the module, and so the allocator, is ever dropped.
     #[test]

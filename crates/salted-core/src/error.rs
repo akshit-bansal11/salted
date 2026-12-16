@@ -38,6 +38,10 @@ pub enum Error {
     /// The file is not one this build can read, or it was modified.
     Corrupt(String),
     Unsupported(&'static str),
+    /// The imported original was written over, at least in part, but not
+    /// deleted: it is no longer the file imported, so there is nothing to
+    /// retry.
+    Emptied(String),
     /// A release signature or checksum did not verify.
     BadSignature(&'static str),
     NoReleaseKey,
@@ -85,7 +89,8 @@ impl fmt::Display for Error {
             Self::InvalidName(why)
             | Self::WeakPassword(why)
             | Self::TooLarge(why)
-            | Self::Corrupt(why) => write!(f, "{why}"),
+            | Self::Corrupt(why)
+            | Self::Emptied(why) => write!(f, "{why}"),
             Self::Unsupported(what) | Self::BadSignature(what) => write!(f, "{what}"),
             Self::NoReleaseKey => write!(
                 f,
