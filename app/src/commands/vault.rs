@@ -1,6 +1,6 @@
 //! The vault itself: opening, closing, the entries and the master password.
 
-use salted_core::{ChangeKind, Charsets, check_new_master, generate_password};
+use salted_core::{ChangeKind, Charsets, Store, check_new_master, generate_password};
 use tauri::{AppHandle, State};
 
 use crate::{
@@ -11,7 +11,17 @@ use crate::{
 
 #[tauri::command(async)]
 pub fn status(state: State<'_, AppState>) -> Status {
-    let inner = state.lock();
+    let mut inner = state.lock();
+    // "Try again" on the problem screen lands here: look at the disk again.
+    if inner.store.is_none() {
+        match Store::open_default() {
+            Ok(store) => {
+                inner.store = Some(store);
+                inner.problem.clear();
+            }
+            Err(err) => inner.problem = err.to_string(),
+        }
+    }
     match &inner.store {
         Some(store) => Status {
             vault_path: store.vault_path().display().to_string(),
