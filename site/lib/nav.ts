@@ -13,7 +13,7 @@ export const REPO = "https://github.com/akshit-bansal11/salted";
 export const LATEST_RELEASE = `${REPO}/releases/latest`;
 
 /** False until the first release is published; flip it to bring every Download button back. */
-export const RELEASED = true;
+export const RELEASED = false;
 export const RELEASE_NOTE = "Coming with 1.0.0";
 
 /** The site's one origin. Canonical links, the sitemap and robots.txt all resolve against it. */

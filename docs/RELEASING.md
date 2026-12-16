@@ -1,6 +1,6 @@
 # Releasing
 
-`.github/workflows/release.yml` runs on a `salted-vX.Y.Z` tag. It checks the changelog, builds Windows, macOS, Linux x64 and Linux arm64, writes `SHA512SUMS.txt`, waits for your approval, signs the sums with Ed25519 + ML-DSA-87, attests provenance, and opens a **draft** release. It never publishes. It refuses to sign without the signing key.
+`.github/workflows/release.yml` runs on a `salted-vX.Y.Z` tag. It checks the changelog, builds Windows, macOS, Linux x64 and Linux arm64, writes `SHA512SUMS.txt`, waits for your approval, signs the sums with Ed25519 + ML-DSA-87, attests provenance, and publishes the release as the latest one. Your approval of the sign job is the last gate before it is public. It refuses to sign without the signing key.
 
 ## One-time setup
 
@@ -30,7 +30,7 @@ Because of step 4, a hand-run dry run of the release workflow from a branch buil
 
 ## Each release
 
-1. In `CHANGELOG.md`, move the work under `## [Unreleased]` into a section `## [X.Y.Z] - YYYY-MM-DD` (today's date). The workflow refuses a tag without that section, and the draft's notes are exactly that section.
+1. In `CHANGELOG.md`, move the work under `## [Unreleased]` into a section `## [X.Y.Z] - YYYY-MM-DD` (today's date). The workflow refuses a tag without that section, and the release notes are exactly that section.
 2. Bump `version` in `Cargo.toml` and `app/tauri.conf.json` to `X.Y.Z`. They must match the tag. Bump the same crates in `Cargo.lock` (`salted-app`, `salted-core`, `salted-sign`) and `salted-core` in `fuzz/Cargo.lock`: CI builds with `--locked`, so a stale lockfile fails the gate and the fuzz job.
 3. For winget: copy the newest `packaging/winget/<version>/` folder to `packaging/winget/X.Y.Z/` and change the version in its three files (`PackageVersion`, `InstallerUrl`, `ReleaseNotesUrl`). Set `InstallerSha256` to 64 zeros (the copied folder holds the previous release's real hash, and `packaging/winget/submit.sh` refuses only the zeros); the workflow fills it with the exe's SHA-256, the only hash winget's manifest accepts.
 4. Merge to `main`, then tag from an up-to-date `main`:
@@ -39,22 +39,21 @@ Because of step 4, a hand-run dry run of the release workflow from a branch buil
    git push origin salted-vX.Y.Z
    ```
 5. Open `https://github.com/akshit-bansal11/salted/actions/workflows/release.yml` and click the new run. When the builds finish, the run shows **Review deployments**. Click it, tick `release`, click **Approve and deploy**. The sign job then builds its own signer, signs `SHA512SUMS.txt` and checks the signature against `crates/salted-core/release-key.pub`.
-6. When the run is green, open `https://github.com/akshit-bansal11/salted/releases`. The draft `Salted X.Y.Z` should hold:
+6. When the run is green, open `https://github.com/akshit-bansal11/salted/releases`. `Salted X.Y.Z`, marked **Latest**, should hold:
    - `Salted-X.Y.Z.exe`, `Salted-X.Y.Z-macos-universal.dmg`
    - `Salted-X.Y.Z-linux-x86_64.AppImage`, `Salted-X.Y.Z-linux-amd64.deb`, `Salted-X.Y.Z-linux-x86_64.rpm`
    - `Salted-X.Y.Z-linux-aarch64.AppImage`, `Salted-X.Y.Z-linux-arm64.deb`, `Salted-X.Y.Z-linux-aarch64.rpm`
    - `salted-sign-X.Y.Z-windows-x64.exe`, `-macos-arm64`, `-linux-x86_64`, `-linux-aarch64`
    - `SHA512SUMS.txt` and `SHA512SUMS.txt.sig`
-   Read the notes. Optionally check provenance: `gh attestation verify Salted-X.Y.Z.exe --repo akshit-bansal11/salted`.
-7. Click the pencil on the draft, then **Publish release**. Nothing is public until you do.
-8. Submit to winget (Windows Package Manager):
+   Read the notes. Optionally check provenance: `gh attestation verify Salted-X.Y.Z.exe --repo akshit-bansal11/salted`. If anything is wrong, follow "If something goes wrong after you published" below.
+7. Submit to winget (Windows Package Manager):
    1. Download the filled manifest: `gh run download <run-id> --repo akshit-bansal11/salted -n winget-manifest -D winget-X.Y.Z` (the run id is the number in the run's URL).
    2. Optional check, on Windows: `winget validate --manifest winget-X.Y.Z`
    3. `bash packaging/winget/submit.sh X.Y.Z winget-X.Y.Z`
    4. On the pull request it opens at `https://github.com/microsoft/winget-pkgs/pulls`, sign Microsoft's CLA the first time when the bot asks. A person at Microsoft approves a new package.
    5. Commit the filled `InstallerSha256` into `packaging/winget/X.Y.Z/MakeItSalted.Salted.installer.yaml`, so the repo records what was submitted.
 
-If something goes wrong after the tag: delete the draft at `https://github.com/akshit-bansal11/salted/releases`, delete the tag (`git push origin :refs/tags/salted-vX.Y.Z` and `git tag -d salted-vX.Y.Z`), fix, and tag again.
+If something goes wrong after the tag but before you approve the sign job: cancel the run, delete the tag (`git push origin :refs/tags/salted-vX.Y.Z` and `git tag -d salted-vX.Y.Z`), fix, and tag again. Nothing was published.
 
 If something goes wrong after you published (a bad build, a wrong file, a key that may have leaked):
 
