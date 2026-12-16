@@ -4,7 +4,7 @@ Snapshot, rewritten in place. Current facts only; history is in `CHANGELOG.md`, 
 
 ## Where it stands
 
-- No release is published. 1.0.0 and 1.0.1 and their tags were deleted on 2026-12-16 (`DECISIONS.md`); the next release is a fresh 1.0.0 after the house-rules review (#25) lands. The site shows "Coming with 1.0.0" in place of Download buttons (`RELEASED = false` in `site/lib/nav.ts`).
+- No release is published. 1.0.0 and 1.0.1 and their tags were deleted on 2026-12-16 (`DECISIONS.md`); the house-rules review (#25) has landed and the fresh 1.0.0 is under way: `CHANGELOG.md` has `## [1.0.0] - 2026-12-17`, and the tag `salted-v1.0.0` follows the merge. The site shows "Coming with 1.0.0" in place of Download buttons (`RELEASED = false` in `site/lib/nav.ts`).
 - Releases publish directly: `release.yml` creates the release with `--latest` once the owner approves the `release` environment (`DECISIONS.md`, 2026-12-16).
 - winget: the 1.0.0 submission (https://github.com/microsoft/winget-pkgs/pull/507042) is closed. Before submitting the fresh 1.0.0, the owner sends its `Salted-1.0.0.exe` to https://www.microsoft.com/en-us/wdsi/filesubmission as a false positive: Defender blocked the unsigned installer last time (label `Validation-Defender-Error`).
 - Release key: the public half is in `crates/salted-core/release-key.pub`; the secret is in the `release` environment as `SALTED_SIGNING_KEY`.
