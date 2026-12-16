@@ -10,6 +10,8 @@ from GitHub on 2026-12-06 at the owner's request.
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-16
+
 ### Changed
 
 - Exporting a note as plain text asks for the master password again, as backup export does.
@@ -91,5 +93,6 @@ from GitHub on 2026-12-06 at the owner's request.
 - The 1.x vault format (`.lokey`): 1.0.0 does not import it. Also the HPKE inbox
   and the `hpke` dependency, and the lokey folder migration.
 
-[Unreleased]: https://github.com/akshit-bansal11/salted/compare/salted-v1.0.0...HEAD
+[Unreleased]: https://github.com/akshit-bansal11/salted/compare/salted-v1.0.1...HEAD
+[1.0.1]: https://github.com/akshit-bansal11/salted/compare/salted-v1.0.0...salted-v1.0.1
 [1.0.0]: https://github.com/akshit-bansal11/salted/releases/tag/salted-v1.0.0

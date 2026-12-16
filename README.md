@@ -8,9 +8,7 @@ Salted keeps your passwords, environment keys and backup codes in one encrypted 
 
 There is no account, no sync and no server. The vault is a file on your disk, encrypted under a master password only you know. The cost is the cloud's benefit: nothing syncs to your phone, and if the disk dies, only a backup you made brings the vault back. It is a key → value sheet per project, with no username or URL fields and no browser autofill.
 
-This is **Salted 1.0.0, rebuilt from scratch** in 2026. It does not read the vaults or backups of the earlier app (1.0.0–1.1.0, 2025–2026), whose code is no longer published.
-
-**1.0.0 is not released yet.** Release links in this README work once it is.
+This is **Salted, rebuilt from scratch** in 2026 and numbered from 1.0.0 again. It does not read the vaults or backups of the earlier app (1.0.0–1.1.0, 2025–2026), whose code is no longer published.
 
 [![CI](https://github.com/akshit-bansal11/salted/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/akshit-bansal11/salted/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)

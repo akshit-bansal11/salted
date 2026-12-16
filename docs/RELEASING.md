@@ -31,7 +31,7 @@ Because of step 4, a hand-run dry run of the release workflow from a branch buil
 ## Each release
 
 1. In `CHANGELOG.md`, move the work under `## [Unreleased]` into a section `## [X.Y.Z] - YYYY-MM-DD` (today's date). The workflow refuses a tag without that section, and the draft's notes are exactly that section.
-2. Bump `version` in `Cargo.toml` and `app/tauri.conf.json` to `X.Y.Z`. They must match the tag.
+2. Bump `version` in `Cargo.toml` and `app/tauri.conf.json` to `X.Y.Z`. They must match the tag. Bump the same crates in `Cargo.lock` (`salted-app`, `salted-core`, `salted-sign`) and `salted-core` in `fuzz/Cargo.lock`: CI builds with `--locked`, so a stale lockfile fails the gate and the fuzz job.
 3. For winget: copy the newest `packaging/winget/<version>/` folder to `packaging/winget/X.Y.Z/` and change the version in its three files (`PackageVersion`, `InstallerUrl`, `ReleaseNotesUrl`). Leave `InstallerSha256` as the zeros; the workflow fills it with the exe's SHA-256, the only hash winget's manifest accepts.
 4. Merge to `main`, then tag from an up-to-date `main`:
    ```

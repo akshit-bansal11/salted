@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Salted",
   "mainBinaryName": "salted",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "identifier": "com.makeitsalted.salted",
   "build": {
     "frontendDist": "../ui"
