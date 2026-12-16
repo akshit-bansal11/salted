@@ -262,12 +262,17 @@ export function field(spec) {
   };
   if (spec.policy) {
     input.addEventListener("blur", async () => {
-      if (!input.value) return;
-      try {
-        await api.checkPassword(input.value);
+      const checked = input.value;
+      if (!checked) {
         setError("");
+        return;
+      }
+      // An answer for text that has since changed is dropped; it would overwrite a newer one.
+      try {
+        await api.checkPassword(checked);
+        if (input.value === checked) setError("");
       } catch (err) {
-        setError(api.messageOf(err));
+        if (input.value === checked) setError(api.messageOf(err));
       }
     });
   }

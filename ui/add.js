@@ -3,6 +3,7 @@
 import * as api from "./api.js";
 import { confirmDialog, modal } from "./dialogs.js";
 import { alertLine, button, h, run, uid } from "./dom.js";
+import { isNotesShown } from "./nav.js";
 import { focusRow } from "./rows.js";
 import { revealToggle, secretField } from "./secret.js";
 import { hooks, projectRows, sameName, say, state } from "./state.js";
@@ -34,28 +35,29 @@ async function submitAdd({ m, keyInput, valueInput, error, submit, cancel }) {
     return;
   }
   const project = state.project;
-  // A key of this name waiting to be deleted is hidden; replacing it must not be undone by it.
-  const gone = state.hidden;
-  if (gone?.kind === "key" && sameName(gone.id, key) && sameName(gone.project, project)) {
-    await commitPending();
-  }
-  if (projectRows().some((row) => sameName(row.key, key))) {
-    const ok = await confirmDialog({
-      title: `Replace ${key}?`,
-      message: `${key} already exists in ${project}. Replacing it overwrites the saved value, and the old value cannot be restored.`,
-      confirmLabel: `Replace ${key}`,
-      danger: true,
-    });
-    if (!ok) {
-      valueInput.focus();
-      return;
-    }
-  }
   await run(
     submit,
     "Adding…",
     async () => {
       const session = state.session;
+      // A key of this name waiting to be deleted is hidden; replacing it must not be undone by it.
+      const gone = state.hidden;
+      if (gone?.kind === "key" && sameName(gone.id, key) && sameName(gone.project, project)) {
+        await commitPending();
+      }
+      if (projectRows().some((row) => sameName(row.key, key))) {
+        const ok = await confirmDialog({
+          title: `Replace ${key}?`,
+          message: `${key} already exists in ${project}. Replacing it overwrites the saved value, and the old value cannot be restored.`,
+          confirmLabel: `Replace ${key}`,
+          danger: true,
+        });
+        if (!ok) {
+          valueInput.focus();
+          return;
+        }
+      }
+      if (session !== state.session) return;
       m.setBusy(true);
       cancel.disabled = true;
       try {
@@ -69,7 +71,8 @@ async function submitAdd({ m, keyInput, valueInput, error, submit, cancel }) {
         cancel.disabled = false;
       }
       await m.closed;
-      focusRow(key);
+      // From Notes the key table is hidden, so there is nothing to focus.
+      if (!isNotesShown()) focusRow(key);
     },
     (message) => {
       error.textContent = message;

@@ -4,7 +4,7 @@
 // the item is only hidden, and Undo only shows it again.
 
 import * as api from "./api.js";
-import { byId, hooks, say, sayError, state } from "./state.js";
+import { byId, hooks, say, sayError, shortcut, state } from "./state.js";
 
 /** How long a delete can be undone. */
 export const UNDO_MS = 10_000;
@@ -127,7 +127,7 @@ export async function deferDelete({ kind, id, project = "", name, commit, restor
   byId("undo-text").textContent = `Deleted ${name} · `;
   byId("undo").hidden = false;
   repaint();
-  say(`Deleted ${name}. ${UNDO_NOTE} Press Ctrl+Z to undo.`);
+  say(`Deleted ${name}. ${UNDO_NOTE} Press ${shortcut("Mod", "Z")} to undo.`);
 }
 
 byId("undo-btn").addEventListener("click", undoPending);

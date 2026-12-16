@@ -449,10 +449,11 @@ export function paintNotes() {
 
 async function newNote() {
   hooks.openNotes(false);
-  if (busy || !(await leaveOpen())) return;
-  const session = state.session;
+  if (busy) return;
   busy = true;
+  const session = state.session;
   try {
+    if (!(await leaveOpen())) return;
     const { snapshot, id } = await api.createNote(NEW_TITLE, "");
     if (session !== state.session) return;
     hooks.applySnapshot(snapshot);
@@ -469,12 +470,13 @@ async function newNote() {
 
 async function importNote() {
   hooks.openNotes(false);
-  if (busy || !(await leaveOpen())) return;
-  const session = state.session;
+  if (busy) return;
   busy = true;
+  const session = state.session;
   /** @type {api.ImportedNote | null} */
   let imported = null;
   try {
+    if (!(await leaveOpen())) return;
     imported = await api.importTextFile();
   } catch (err) {
     if (session === state.session) sayError(api.messageOf(err));
@@ -483,6 +485,8 @@ async function importNote() {
   }
   if (!imported || session !== state.session) return;
   hooks.applySnapshot(imported.snapshot);
+  // leaveOpen already said yes to leaving, so openNote must not ask again.
+  closeEditor();
   await openNote(imported.id);
   if (session === state.session) await askShred(imported.fileName, imported.bytes);
 }
@@ -572,6 +576,7 @@ async function exportNote() {
 }
 
 async function deleteNote() {
+  const session = state.session;
   if (!open || !view) {
     sayError("Open a note first.");
     return;
@@ -589,6 +594,7 @@ async function deleteNote() {
   if (inFlight) await inFlight;
   // A delete still waiting is sent first, so the list below is the one that will be left.
   await commitPending();
+  if (session !== state.session) return;
   const shown = shownNotes();
   const index = shown.findIndex((note) => note.id === id);
   const neighbour = shown[index + 1] ?? shown[index - 1];
