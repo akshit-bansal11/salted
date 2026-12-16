@@ -10,6 +10,17 @@ from GitHub on 2026-12-06 at the owner's request.
 
 ## [Unreleased]
 
+### Fixed
+
+- "Try again" on the problem screen opens the vault again, so moving a damaged file aside works without restarting.
+- A clipboard clear that Windows refuses is retried until the clear window ends, instead of leaving the secret on the clipboard.
+- A key replaced from another window within the same second now refreshes a revealed value.
+- Locking while a dialog or delete is in flight no longer shows "Master password changed." or the Undo bar on the unlock screen.
+- Double-clicking Save, Add, New note or Import no longer runs it twice; Cancel is disabled while a save is in flight.
+- The narrow window layout keeps the note editor, status bar and value column visible.
+
+## [1.0.1] - 2026-12-16
+
 ### Changed
 
 - Exporting a note as plain text asks for the master password again, as backup export does.
@@ -19,12 +30,6 @@ from GitHub on 2026-12-06 at the owner's request.
 
 ### Fixed
 
-- "Try again" on the problem screen opens the vault again, so moving a damaged file aside works without restarting.
-- A clipboard clear that Windows refuses is retried until the clear window ends, instead of leaving the secret on the clipboard.
-- A key replaced from another window within the same second now refreshes a revealed value.
-- Locking while a dialog or delete is in flight no longer shows "Master password changed." or the Undo bar on the unlock screen.
-- Double-clicking Save, Add, New note or Import no longer runs it twice; Cancel is disabled while a save is in flight.
-- The narrow window layout keeps the note editor, status bar and value column visible.
 - A damaged lockout file locks once and is then repaired; one that cannot be read at all shows an error naming the file instead of locking you out.
 - An empty lockout file, which the old app could leave after a crash, no longer locks you out for 15 minutes.
 - A damaged vault from the old app stops the move with an error naming it, and keeps a good backup beside it aside, instead of offering to create a new vault.
@@ -97,5 +102,6 @@ from GitHub on 2026-12-06 at the owner's request.
 - The 1.x vault format (`.lokey`): 1.0.0 does not import it. Also the HPKE inbox
   and the `hpke` dependency, and the lokey folder migration.
 
-[Unreleased]: https://github.com/akshit-bansal11/salted/compare/salted-v1.0.0...HEAD
+[Unreleased]: https://github.com/akshit-bansal11/salted/compare/salted-v1.0.1...HEAD
+[1.0.1]: https://github.com/akshit-bansal11/salted/compare/salted-v1.0.0...salted-v1.0.1
 [1.0.0]: https://github.com/akshit-bansal11/salted/releases/tag/salted-v1.0.0
