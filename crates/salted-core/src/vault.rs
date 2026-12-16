@@ -936,7 +936,8 @@ fn upsert(entries: &mut Vec<Entry>, project: &str, key: &str, value: &str, at: u
             entry.value.zeroize();
             entry.value = value.into();
             entry.key = key.into();
-            entry.updated = at;
+            // Strictly later, so a second window sees a change made in the same second.
+            entry.updated = at.max(entry.updated.saturating_add(1));
             ChangeKind::Replaced
         }
         None => {

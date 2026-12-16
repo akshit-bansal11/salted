@@ -198,8 +198,8 @@ export function renderUnlock() {
 
   gate("Unlock your vault", "Enter the master password to open the vault.", notice, form);
   master.input.focus();
-  const lockedFor = state.status?.lockoutSecs ?? 0;
-  if (lockedFor > 0) startCountdown(waitText, waitSpoken, lockedFor);
+  // Asked afresh: a lockout may have run out while the Recovery screen was showing.
+  void refreshLockout();
 }
 
 // ---- Recovery -----------------------------------------------------------------------------
@@ -258,6 +258,7 @@ function renderRecover() {
       fresh.input.focus();
       return;
     }
+    fresh.setError("");
     if (password !== again.input.value) {
       again.setError("The two passwords do not match.");
       again.input.focus();
@@ -397,6 +398,7 @@ export function renderSetup() {
       master.input.focus();
       return;
     }
+    master.setError("");
     if (password !== again.input.value) {
       again.setError("The two passwords do not match.");
       again.input.focus();

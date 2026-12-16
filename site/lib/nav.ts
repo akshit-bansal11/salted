@@ -22,10 +22,13 @@ export const SITE = "https://makeitsalted.com";
 /** Where people write for help. Also in the app (ui/state.js) and the README. */
 export const SUPPORT_EMAIL = "support@makeitsalted.com";
 
-/** The link preview every page shares. The image file is made separately. */
+/**
+ * The link preview every page shares: 1200×630, the Open Graph size (SEO-04). It is social-preview.png (1280×640,
+ * GitHub's repository preview size) scaled to 1200×600 with 15 px of its own background above and below.
+ */
 export const SOCIAL_IMAGE = {
-  url: "/social-preview.png",
-  width: 1280,
-  height: 640,
-  alt: "Salted. Make it salted. An encrypted vault that never connects to the internet.",
+  url: "/og-image.png",
+  width: 1200,
+  height: 630,
+  alt: "Salted. Make it salted. Encrypted keys for your projects. On your computer, nowhere else.",
 };

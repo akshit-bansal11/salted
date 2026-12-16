@@ -3,6 +3,7 @@
 import * as api from "./api.js";
 import { confirmDialog, confirmDiscard } from "./dialogs.js";
 import { alertLine, button, flip, h, icon, iconButton, run, topsOf, uid } from "./dom.js";
+import { isNotesShown } from "./nav.js";
 import { revealToggle, secretField } from "./secret.js";
 import {
   copyText,
@@ -34,7 +35,7 @@ import { activeKey, setActiveKey, view } from "./view.js";
  */
 function isRevealed(row) {
   const shown = state.revealed;
-  return shown !== null && shown.project === row.project && shown.key === row.key;
+  return shown !== null && sameName(shown.project, row.project) && sameName(shown.key, row.key);
 }
 
 /**
@@ -121,6 +122,9 @@ function rowEl(row) {
   return tr;
 }
 
+/** Ends the edit row on screen, asking first if it holds unsaved input; null when none is open. */
+let cancelEdit = /** @type {(() => Promise<boolean>) | null} */ (null);
+
 /**
  * The row while it is being edited. Its input keeps what was typed when the vault changes
  * elsewhere, because the same element is put back in place.
@@ -169,17 +173,22 @@ function editRowEl(row, current) {
   const finish = () => {
     input.value = "";
     state.editing = null;
+    cancelEdit = null;
     if (view) view.editRow = null;
   };
+  /** @returns {Promise<boolean>} false when the person chose to keep editing */
   const doCancel = async () => {
+    if (cancel.disabled) return false;
     if (input.value !== initial && !(await confirmDiscard(`The new value for ${row.key}`))) {
       input.focus();
-      return;
+      return false;
     }
     finish();
     paintRows();
     focusRow(row.key);
+    return true;
   };
+  cancelEdit = doCancel;
   const doSave = () => {
     const next = input.value;
     if (!next) {
@@ -192,12 +201,17 @@ function editRowEl(row, current) {
       "Saving…",
       async () => {
         const session = state.session;
-        const snapshot = await api.save(row.project, row.key, next);
-        if (session !== state.session) return;
-        finish();
-        hooks.applySnapshot(snapshot);
-        say(`Saved ${row.key}.`);
-        focusRow(row.key);
+        cancel.disabled = true;
+        try {
+          const snapshot = await api.save(row.project, row.key, next);
+          if (session !== state.session) return;
+          finish();
+          hooks.applySnapshot(snapshot);
+          say(`Saved ${row.key}.`);
+          focusRow(row.key);
+        } finally {
+          cancel.disabled = false;
+        }
       },
       (message) => {
         error.textContent = message;
@@ -318,7 +332,7 @@ export function paintRows() {
     if (
       editing &&
       view?.editRow &&
-      row.key === editing.key &&
+      sameName(row.key, editing.key) &&
       sameName(row.project, editing.project)
     ) {
       return view.editRow;
@@ -387,9 +401,15 @@ async function startEdit(row) {
   const session = state.session;
   try {
     const current = await api.reveal(row.project, row.key);
+    if (session !== state.session || isNotesShown() || !sameName(state.project, row.project)) {
+      return;
+    }
+    // Another row's edit is asked about first: leaving it may throw away what was typed.
+    const other = state.editing?.key;
+    if (state.editing && cancelEdit && !(await cancelEdit())) return;
     if (session !== state.session) return;
     hideRevealed();
-    if (state.editing) say(`Edit of ${state.editing.key} cancelled.`);
+    if (other) say(`Edit of ${other} cancelled.`);
     state.editing = { project: row.project, key: row.key };
     view.editRow = editRowEl(row, current);
     paintRows();
@@ -401,6 +421,7 @@ async function startEdit(row) {
 
 /** @param {api.Row} row */
 async function deleteRow(row) {
+  const session = state.session;
   const ok = await confirmDialog({
     title: `Delete ${row.key}?`,
     message: `This deletes ${row.key} from the project ${row.project}. ${UNDO_NOTE}`,
@@ -413,6 +434,7 @@ async function deleteRow(row) {
   }
   // A delete still waiting is sent first, so the rows below are the ones that will be left.
   await commitPending();
+  if (session !== state.session) return;
   const rows = visibleRows();
   const index = rows.findIndex((candidate) => candidate.key === row.key);
   const neighbour = rows[index + 1] ?? rows[index - 1];
@@ -431,7 +453,10 @@ async function deleteRow(row) {
       const snapshot = await api.deleteKey(row.project, row.key);
       if (session === state.session) hooks.applySnapshot(snapshot);
     },
-    restore: () => focusRow(row.key),
+    // Only where the row is: after a switch of project or view the same name may be another key.
+    restore: () => {
+      if (sameName(state.project, row.project) && !isNotesShown()) focusRow(row.key);
+    },
   });
   if (neighbour) focusRow(neighbour.key);
   else view?.addButton.focus();
@@ -500,6 +525,13 @@ function onTableKey(event) {
   }
   if (!tr || !row) return;
   if (!mod && !event.altKey && !event.shiftKey) {
+    // On a button whose menu is open, Down goes into the menu, not to the next row.
+    const first = tr.querySelector("[popover]:popover-open button");
+    if (event.key === "ArrowDown" && first instanceof HTMLElement) {
+      event.preventDefault();
+      first.focus();
+      return;
+    }
     /** @type {number | null} */
     let to = null;
     if (event.key === "ArrowDown") to = Math.min(rows.length - 1, index + 1);

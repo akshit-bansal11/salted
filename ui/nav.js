@@ -31,6 +31,16 @@ let notesShown = false;
  */
 const left = new Map();
 
+/** Remembers the current project's table, while the table is showing. */
+function leaveTable() {
+  if (!view || notesShown) return;
+  left.set(state.project.toLowerCase(), {
+    scrollTop: view.root.querySelector(".table-wrap")?.scrollTop ?? 0,
+    filter: state.filter,
+    activeKey,
+  });
+}
+
 /** @type {HTMLDialogElement | null} the project sheet, while it is open */
 let navSheet = null;
 
@@ -90,6 +100,8 @@ function paintHeader() {
  */
 export function setNotesShown(on) {
   if (!view) return;
+  // Notes may be left for another project, so the table is remembered on the way in.
+  if (on) leaveTable();
   notesShown = on;
   view.sheet.hidden = on;
   view.notes.hidden = !on;
@@ -161,7 +173,7 @@ export function setNav(open) {
 export function switchTo(name) {
   if (!view) return;
   const wrap = view.root.querySelector(".table-wrap");
-  const fromTable = !notesShown;
+  leaveTable();
   if (notesShown) {
     setNotesShown(false);
     if (sameName(name, state.project)) return;
@@ -171,13 +183,6 @@ export function switchTo(name) {
     say(`Edit of ${state.editing.key} cancelled.`);
     state.editing = null;
     view.editRow = null;
-  }
-  if (fromTable) {
-    left.set(state.project.toLowerCase(), {
-      scrollTop: wrap?.scrollTop ?? 0,
-      filter: state.filter,
-      activeKey,
-    });
   }
   state.project = projectNames().find((candidate) => sameName(candidate, name)) ?? name;
   const back = left.get(state.project.toLowerCase());

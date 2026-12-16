@@ -289,13 +289,15 @@ hooks.applySnapshot = (snapshot) => {
   ensureProject();
   const shown = state.revealed;
   if (shown) {
-    const row = snapshot.rows.find((r) => r.project === shown.project && r.key === shown.key);
+    const row = snapshot.rows.find(
+      (r) => sameName(r.project, shown.project) && sameName(r.key, shown.key),
+    );
     if (!row || row.updated !== shown.updated) hideRevealed();
   }
   const editing = state.editing;
   if (
     editing &&
-    !snapshot.rows.some((r) => r.project === editing.project && r.key === editing.key)
+    !snapshot.rows.some((r) => sameName(r.project, editing.project) && sameName(r.key, editing.key))
   ) {
     say(`${editing.key} was removed elsewhere, so the edit was cancelled.`);
     state.editing = null;

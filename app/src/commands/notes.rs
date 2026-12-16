@@ -159,10 +159,11 @@ pub fn shred_imported(state: State<'_, AppState>) -> Result<(), Failure> {
     let Some(pending) = inner.imported.take() else {
         return Err(Failure::new("unsupported", NOTHING_TO_SHRED));
     };
-    let before = inner.modified();
     let session = inner.session()?;
     let shredded = session.shred_imported(&pending.path, &pending.stamp, &pending.note);
-    inner.seen = before;
+    // Its refresh may have read another window's save that the page has not
+    // been sent, so the watcher is made to look again and emit what differs.
+    inner.seen = None;
     // An emptied original is no longer the file imported: forgotten, since
     // another try could only refuse it.
     if shredded

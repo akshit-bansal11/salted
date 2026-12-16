@@ -3,7 +3,7 @@
 
 import * as api from "./api.js";
 import { askDialog, modal, showRecoveryKey } from "./dialogs.js";
-import { alertLine, button, h, iconButton, uid } from "./dom.js";
+import { alertLine, button, h, iconButton, run, uid } from "./dom.js";
 import {
   copyText,
   hooks,
@@ -20,7 +20,7 @@ import {
   state,
   WEBSITE,
 } from "./state.js";
-import { commitPending } from "./undo.js";
+import { canUndo, commitPending } from "./undo.js";
 
 /**
  * @typedef {{ id: string, label: string, keys: string[], group: string, palette: boolean,
@@ -225,6 +225,7 @@ function actionButton(label, onClick, kind) {
 }
 
 async function changeMasterFlow() {
+  const session = state.session;
   const out = { key: /** @type {import("./api.js").Issued | null} */ (null) };
   const ok = await askDialog({
     title: "Change master password",
@@ -245,14 +246,13 @@ async function changeMasterFlow() {
     work: async ([current = "", next = "", again = ""]) => {
       if (!current) throw new Error("Enter your current master password.");
       if (next !== again) throw new Error("The new password and its confirmation do not match.");
-      const session = state.session;
       const key = await api.changeMaster(current, next);
       // A lock landed mid-call: never put the key over the lock screen. It stays unconfirmed,
       // so the next unlock asks for a new one.
       if (session === state.session) out.key = key;
     },
   });
-  if (!ok) return;
+  if (!ok || session !== state.session) return;
   say("Master password changed.");
   if (out.key) await showRecoveryKey(out.key);
 }
@@ -273,6 +273,7 @@ export function replaceUnconfirmedRecoveryKey() {
  * @param {string} [why] leads the dialog instead of the usual line
  */
 async function recoveryFlow(on, why = "") {
+  const session = state.session;
   const out = { key: /** @type {import("./api.js").Issued | null} */ (null) };
   const replacing = on && Boolean(state.snapshot?.hasRecovery);
   const ok = await askDialog({
@@ -292,12 +293,11 @@ async function recoveryFlow(on, why = "") {
     danger: !on,
     work: async ([master = ""]) => {
       if (!master) throw new Error("Enter your master password.");
-      const session = state.session;
       const key = await api.setRecovery(master, on);
       if (session === state.session) out.key = key;
     },
   });
-  if (!ok) return;
+  if (!ok || session !== state.session) return;
   if (state.snapshot) state.snapshot.hasRecovery = on;
   say(on ? "Recovery key is on." : "Recovery key is off.");
   if (out.key) await showRecoveryKey(out.key);
@@ -345,24 +345,34 @@ async function truncateFlow() {
   say(`Deleted all ${keysWord(keys)}.`);
 }
 
-/** @param {HTMLElement} resultBox */
-async function verifyFlow(resultBox) {
+/**
+ * @param {HTMLButtonElement} check
+ * @param {HTMLElement} resultBox
+ */
+async function verifyFlow(check, resultBox) {
   resultBox.textContent = "";
-  try {
-    const name = await api.verifyDownload();
-    if (!name) return;
-    const text = `Verified. ${name} matches the signed SHA512SUMS.txt, and both signatures (Ed25519 and ML-DSA-87) are valid.`;
-    resultBox.textContent = text;
-    say(text);
-  } catch (err) {
-    const failure = api.failureOf(err);
-    const text =
-      failure.code === "no-release-key"
-        ? "This build of Salted has no release key yet, so it cannot check downloads."
-        : `Not verified. ${failure.message}`;
-    resultBox.textContent = text;
-    sayError(text);
-  }
+  await run(
+    check,
+    "Checking…",
+    async () => {
+      try {
+        const name = await api.verifyDownload();
+        if (!name) return;
+        const text = `Verified. ${name} matches the signed SHA512SUMS.txt, and both signatures (Ed25519 and ML-DSA-87) are valid.`;
+        resultBox.textContent = text;
+        say(text);
+      } catch (err) {
+        const failure = api.failureOf(err);
+        const text =
+          failure.code === "no-release-key"
+            ? "This build of Salted has no release key yet, so it cannot check downloads."
+            : `Not verified. ${failure.message}`;
+        resultBox.textContent = text;
+        sayError(text);
+      }
+    },
+    sayError,
+  );
 }
 
 export function openSettings() {
@@ -391,6 +401,7 @@ export function openSettings() {
   paintRecovery();
 
   const verifyResult = h("p", { class: "verify-result", role: "status" });
+  const check = actionButton("Check a downloaded update…", () => verifyFlow(check, verifyResult));
 
   const single = h("input", { type: "checkbox", checked: singleKeyShortcuts() });
   single.addEventListener("change", () => {
@@ -413,7 +424,7 @@ export function openSettings() {
       paragraph(
         "Checks a downloaded update against SHA512SUMS.txt and its Ed25519 and ML-DSA-87 signatures in the same folder, with the release key built into this app. Nothing is sent anywhere.",
       ),
-      [actionButton("Check a downloaded update…", () => verifyFlow(verifyResult))],
+      [check],
       verifyResult,
     ),
     section(
@@ -505,6 +516,8 @@ export async function openPalette(commands) {
   const items = [];
   for (const command of commands) {
     const run = command.run;
+    // Undo only means something while a delete is waiting.
+    if (command.id === "undo-delete" && !canUndo()) continue;
     if (command.palette && run)
       items.push({ label: command.label, keys: command.keys, run: () => run() });
   }

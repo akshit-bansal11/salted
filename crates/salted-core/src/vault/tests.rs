@@ -1220,3 +1220,14 @@ proptest! {
         prop_assert_eq!(&open_body(&parsed, &dek).unwrap().entries[0].value, &value);
     }
 }
+
+#[test]
+fn upsert_moves_updated_past_a_save_in_the_same_second() {
+    let mut entries = Vec::new();
+    upsert(&mut entries, "p", "K", "v1", 100);
+
+    let kind = upsert(&mut entries, "p", "k", "v2", 100);
+
+    assert!(matches!(kind, ChangeKind::Replaced));
+    assert_eq!(entries[0].updated, 101);
+}

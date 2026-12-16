@@ -15,7 +15,7 @@ job is to catch what CI cannot, and what would make CI fail, before a human has 
   capabilities).
 - `ui/`: the page, plain JS with no npm dependencies, type-checked by `tsc`. It shows what the Rust side gives it.
 - `e2e/`: Playwright journeys against a fake of the Rust side. `fuzz/`: cargo-fuzz targets. `site/`: the website
-  (Next.js), its own gate in `site.yml`.
+  (Next.js), its own gate in the `site` job of `ci.yml`.
 - `SECURITY.md` and `docs/DESIGN.md` §2 are the security model. `CONTRIBUTING.md` holds the rules below.
 
 ## Rules a change must not break
@@ -72,6 +72,6 @@ Skip style opinions that no linter enforces.
 ## What CI already runs, so you don't
 
 `ci.yml` runs `scripts/check.sh` (fmt, Biome, clippy, tsc, tests) on Linux, clippy and tests on Windows and macOS,
-cargo-deny, fuzzing, the Playwright journeys, the builds and a secret scan; `site.yml` gates the site. Their results
+cargo-deny, fuzzing, the Playwright journeys, the builds and a secret scan; the `site` job in `ci.yml` gates the site. Their results
 gate the merge. Don't hand-check formatting, and don't write "I couldn't run X" lines: that nothing runs here is a
 given.

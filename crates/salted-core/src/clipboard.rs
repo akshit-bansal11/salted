@@ -174,7 +174,10 @@ mod imp {
             return Ok(false);
         }
         // SAFETY: the clipboard is open (held by `_opened`).
-        Ok(unsafe { EmptyClipboard() } != 0)
+        if unsafe { EmptyClipboard() } == 0 {
+            return Err(Error::Io(std::io::Error::last_os_error()));
+        }
+        Ok(true)
     }
 
     #[cfg(test)]

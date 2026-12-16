@@ -1,6 +1,6 @@
 # Releasing
 
-`.github/workflows/release.yml` runs on a `salted-vX.Y.Z` tag. It checks the changelog, builds Windows, macOS, Linux x64 and Linux arm64, writes `SHA512SUMS.txt`, waits for your approval, signs the sums with Ed25519 + ML-DSA-87, attests provenance, and publishes the release as the latest one. Your approval of the sign job is the last gate before it is public. It refuses to sign without the signing key.
+`.github/workflows/release.yml` runs on a `salted-vX.Y.Z` tag. It checks the changelog, builds Windows, macOS, Linux x64 and Linux arm64, writes `SHA512SUMS.txt`, waits for your approval, signs the sums with Ed25519 + ML-DSA-87, attests provenance, and publishes the release: it creates a draft, checks `SHA512SUMS.txt` and the asset count, then makes it public (the latest release, or a pre-release when the version has a `-`). A failed check leaves a draft, never a public partial release. Your approval of the sign job is the last gate before it is public. It refuses to sign without the signing key.
 
 ## One-time setup
 
@@ -32,7 +32,7 @@ Because of step 4, a hand-run dry run of the release workflow from a branch buil
 
 1. In `CHANGELOG.md`, move the work under `## [Unreleased]` into a section `## [X.Y.Z] - YYYY-MM-DD` (today's date). The workflow refuses a tag without that section, and the release notes are exactly that section.
 2. Bump `version` in `Cargo.toml` and `app/tauri.conf.json` to `X.Y.Z`. They must match the tag. Bump the same crates in `Cargo.lock` (`salted-app`, `salted-core`, `salted-sign`) and `salted-core` in `fuzz/Cargo.lock`: CI builds with `--locked`, so a stale lockfile fails the gate and the fuzz job.
-3. For winget: copy the newest `packaging/winget/<version>/` folder to `packaging/winget/X.Y.Z/` and change the version in its three files (`PackageVersion`, `InstallerUrl`, `ReleaseNotesUrl`). Leave `InstallerSha256` as the zeros; the workflow fills it with the exe's SHA-256, the only hash winget's manifest accepts.
+3. For winget: copy the newest `packaging/winget/<version>/` folder to `packaging/winget/X.Y.Z/` and change the version in its three files (`PackageVersion`, `InstallerUrl`, `ReleaseNotesUrl`). Set `InstallerSha256` to 64 zeros (the copied folder holds the previous release's real hash, and `packaging/winget/submit.sh` refuses only the zeros); the workflow fills it with the exe's SHA-256, the only hash winget's manifest accepts.
 4. Merge to `main`, then tag from an up-to-date `main`:
    ```
    git tag -a salted-vX.Y.Z -m "Salted X.Y.Z"
@@ -52,6 +52,7 @@ Because of step 4, a hand-run dry run of the release workflow from a branch buil
    3. `bash packaging/winget/submit.sh X.Y.Z winget-X.Y.Z`
    4. On the pull request it opens at `https://github.com/microsoft/winget-pkgs/pulls`, sign Microsoft's CLA the first time when the bot asks. A person at Microsoft approves a new package.
    5. Commit the filled `InstallerSha256` into `packaging/winget/X.Y.Z/MakeItSalted.Salted.installer.yaml`, so the repo records what was submitted.
+8. Once the release is public, set `RELEASED = true` in `site/lib/nav.ts`, open a pull request and merge it; Vercel redeploys and the site's Download buttons appear. Publish first, flip after, so the button never lands on an empty page.
 
 If something goes wrong after the tag but before you approve the sign job: cancel the run, delete the tag (`git push origin :refs/tags/salted-vX.Y.Z` and `git tag -d salted-vX.Y.Z`), fix, and tag again. Nothing was published.
 
