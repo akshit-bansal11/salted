@@ -206,6 +206,7 @@ test("single-key shortcuts can be switched off in Settings and stay off", async 
     .getByRole("checkbox", { name: "Single-key shortcuts (/ and ?)" })
     .check();
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await heading(page, "default").focus();
   await page.keyboard.press("/");
   await expect(searchBox(page)).toBeFocused();
