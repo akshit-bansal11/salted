@@ -10,6 +10,8 @@ from GitHub on 2026-12-06 at the owner's request.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-17
+
 ### Added
 
 - Vault format v2, with algorithms from NSA's CNSA 2.0 suite: AES-256-GCM
@@ -92,4 +94,5 @@ from GitHub on 2026-12-06 at the owner's request.
 - Asking for the master password again checks it against the vault this window opened: a vault swapped in on disk is refused instead of passing with its own password.
 - A shred that fails after writing over the original says it may be partly overwritten, instead of a retry claiming the file was left alone; an emptied file that could not be deleted is named by its new path.
 
-[Unreleased]: https://github.com/akshit-bansal11/salted/commits/main
+[Unreleased]: https://github.com/akshit-bansal11/salted/compare/salted-v1.0.0...HEAD
+[1.0.0]: https://github.com/akshit-bansal11/salted/releases/tag/salted-v1.0.0
