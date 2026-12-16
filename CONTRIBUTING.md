@@ -23,4 +23,4 @@ Salted is small on purpose. The bar for a change is that it makes the vault bett
 
 ## Releases
 
-The maintainer releases from `salted-vX.Y.Z` tags; the workflow only drafts. See [docs/RELEASING.md](docs/RELEASING.md).
+The maintainer releases from `salted-vX.Y.Z` tags; the workflow publishes the release once the maintainer approves the `release` environment. See [docs/RELEASING.md](docs/RELEASING.md).

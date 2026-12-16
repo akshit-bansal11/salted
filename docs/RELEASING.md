@@ -52,6 +52,7 @@ Because of step 4, a hand-run dry run of the release workflow from a branch buil
    3. `bash packaging/winget/submit.sh X.Y.Z winget-X.Y.Z`
    4. On the pull request it opens at `https://github.com/microsoft/winget-pkgs/pulls`, sign Microsoft's CLA the first time when the bot asks. A person at Microsoft approves a new package.
    5. Commit the filled `InstallerSha256` into `packaging/winget/X.Y.Z/MakeItSalted.Salted.installer.yaml`, so the repo records what was submitted.
+8. Once the release is public, set `RELEASED = true` in `site/lib/nav.ts`, open a pull request and merge it; Vercel redeploys and the site's Download buttons appear. Publish first, flip after, so the button never lands on an empty page.
 
 If something goes wrong after the tag but before you approve the sign job: cancel the run, delete the tag (`git push origin :refs/tags/salted-vX.Y.Z` and `git tag -d salted-vX.Y.Z`), fix, and tag again. Nothing was published.
 

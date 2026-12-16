@@ -26,6 +26,8 @@ What it does **not** protect against (malware on your computer, a weak password,
 
 ## Install
 
+No release is published yet; the first will be a fresh 1.0.0. Until then there is nothing to download.
+
 Download your system's file and `SHA512SUMS.txt` and `SHA512SUMS.txt.sig` from the [releases page](https://github.com/akshit-bansal11/salted/releases). Release tags are named `salted-v1.0.0` and later. No build is code-signed, so each system warns on the first run.
 
 Check the checksum before the first run ([Check the download](#check-the-download)).
