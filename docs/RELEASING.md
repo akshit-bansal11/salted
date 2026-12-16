@@ -1,6 +1,6 @@
 # Releasing
 
-`.github/workflows/release.yml` runs on a `salted-vX.Y.Z` tag. It checks the changelog, builds Windows, macOS, Linux x64 and Linux arm64, writes `SHA512SUMS.txt`, waits for your approval, signs the sums with Ed25519 + ML-DSA-87, attests provenance, and publishes the release as the latest one. Your approval of the sign job is the last gate before it is public. It refuses to sign without the signing key.
+`.github/workflows/release.yml` runs on a `salted-vX.Y.Z` tag. It checks the changelog, builds Windows, macOS, Linux x64 and Linux arm64, writes `SHA512SUMS.txt`, waits for your approval, signs the sums with Ed25519 + ML-DSA-87, attests provenance, and publishes the release: it creates a draft, checks `SHA512SUMS.txt` and the asset count, then makes it public (the latest release, or a pre-release when the version has a `-`). A failed check leaves a draft, never a public partial release. Your approval of the sign job is the last gate before it is public. It refuses to sign without the signing key.
 
 ## One-time setup
 

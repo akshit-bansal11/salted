@@ -306,7 +306,9 @@ jobs:
             echo "::error::CHANGELOG.md has no section for $VERSION"
             exit 1
           fi
-      # Published directly as the latest release. --verify-tag: the tag must already exist on GitHub.
+      # Created as a draft, checked, then published, so a failed upload or a wrong asset count leaves a draft and never
+      # a public partial release. A version with "-" is a pre-release and never becomes the latest. --verify-tag: the tag
+      # must already exist on GitHub.
       - name: Publish the release
         if: github.ref_type == 'tag'
         env:
@@ -314,5 +316,11 @@ jobs:
           TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --latest --verify-tag \
+          (cd release && sha512sum -c SHA512SUMS.txt)
+          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
             --title "Salted $VERSION" --notes-file notes.md
+          want=$(find release -maxdepth 1 -type f | wc -l)
+          got=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets|length')
+          [ "$got" -eq "$want" ] || { echo "::error::Release has $got assets, expected $want; left as a draft"; exit 1; }
+          case "$VERSION" in *-*) flag=--prerelease ;; *) flag=--latest ;; esac
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false "$flag"
