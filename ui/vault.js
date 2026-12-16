@@ -297,9 +297,7 @@ hooks.applySnapshot = (snapshot) => {
   const editing = state.editing;
   if (
     editing &&
-    !snapshot.rows.some(
-      (r) => sameName(r.project, editing.project) && sameName(r.key, editing.key),
-    )
+    !snapshot.rows.some((r) => sameName(r.project, editing.project) && sameName(r.key, editing.key))
   ) {
     say(`${editing.key} was removed elsewhere, so the edit was cancelled.`);
     state.editing = null;
