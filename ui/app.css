@@ -1749,6 +1749,7 @@ input[aria-invalid="true"] {
     border: 0;
     color: var(--text);
     box-shadow: var(--shadow-float);
+    overscroll-behavior: contain;
     animation: nav-in var(--reveal) var(--ease-drawer);
   }
 
@@ -1816,10 +1817,34 @@ input[aria-invalid="true"] {
   }
 }
 
+/* Phone width: the notes stack, the status strip wraps, and the keys table keeps room for values. */
+@media (max-width: 479px) {
+  .notes-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .statusbar {
+    flex-wrap: wrap;
+  }
+
+  .keys .col-key {
+    width: 35%;
+  }
+
+  .keys .col-actions {
+    width: calc(var(--control-height) * 2 + var(--space-3));
+  }
+
+  .row-actions {
+    flex-wrap: wrap;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dialog[open],
   .sidebar.nav-sheet {
     animation-name: fade-in;
+    animation-duration: var(--press);
   }
 
   .menu:popover-open {
