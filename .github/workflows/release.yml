@@ -1,6 +1,6 @@
 # Builds, checksums, signs (Ed25519 + ML-DSA-87) and attests a release, then
-# opens it as a DRAFT. Nothing is published until the maintainer publishes the
-# draft by hand.
+# publishes it as the latest release. The owner's approval of the `release`
+# environment, before signing, is the last gate.
 #
 # Tags are `salted-vX.Y.Z`.
 #
@@ -306,13 +306,13 @@ jobs:
             echo "::error::CHANGELOG.md has no section for $VERSION"
             exit 1
           fi
-      # --draft: never published here. --verify-tag: the tag must already exist on GitHub.
-      - name: Draft the release
+      # Published directly as the latest release. --verify-tag: the tag must already exist on GitHub.
+      - name: Publish the release
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --latest --verify-tag \
             --title "Salted $VERSION" --notes-file notes.md
