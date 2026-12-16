@@ -6,5 +6,5 @@ export const dynamic = "force-static";
 
 /** One route. No lastModified: a build date would claim a change on every deploy. */
 export default function sitemap(): MetadataRoute.Sitemap {
-  return [{ url: SITE }];
+  return [{ url: `${SITE}/` }];
 }

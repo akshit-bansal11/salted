@@ -234,10 +234,10 @@ jobs:
       - name: robots.txt, sitemap.xml, the 404 page and the security headers
         run: |
           curl -sSf --retry 5 --retry-delay 10 --retry-all-errors "$ORIGIN/robots.txt" | grep -qF "Sitemap: $ORIGIN/sitemap.xml"
-          curl -sSf --retry 5 --retry-delay 10 --retry-all-errors "$ORIGIN/sitemap.xml" | grep -qF "<loc>$ORIGIN</loc>"
+          curl -sSf --retry 5 --retry-delay 10 --retry-all-errors "$ORIGIN/sitemap.xml" | grep -qF "<loc>$ORIGIN/</loc>"
           code=$(curl -s -o /dev/null -w '%{http_code}' "$ORIGIN/no-such-page")
           [ "$code" = 404 ] || { echo "::error::/no-such-page answered $code, not 404."; exit 1; }
-          headers=$(curl -sSfI "$ORIGIN/")
+          headers=$(curl -sSfI --retry 5 --retry-delay 10 --retry-all-errors "$ORIGIN/")
           for h in content-security-policy strict-transport-security x-content-type-options referrer-policy; do
             grep -qi "^$h:" <<< "$headers" || { echo "::error::The home page has no $h header."; exit 1; }
           done

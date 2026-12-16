@@ -26,9 +26,10 @@ jobs:
     if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      # persist-credentials stays at its default (true) on purpose: the last step pushes the commit with the job token,
-      # which is contents: write for this job only.
+      # No token is left in .git/config while npm, npx and cargo run third-party code; the last step pushes with it explicitly.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable branch, 2026-09-27
         with:
           toolchain: stable
@@ -64,6 +65,8 @@ jobs:
       # The generated tree, so a branch that adds or removes files passes the gate's check.
       - run: bash scripts/dirtree.sh > DIRECTORY-STRUCTURE.md
       - name: Commit if anything changed
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -73,5 +76,5 @@ jobs:
             echo "nothing to commit"
           else
             git commit -m "style: cargo fmt, biome fixes, regenerate lockfiles"
-            git push
+            git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${GITHUB_REF_NAME}"
           fi
