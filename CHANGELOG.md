@@ -10,36 +10,6 @@ from GitHub on 2026-12-06 at the owner's request.
 
 ## [Unreleased]
 
-### Fixed
-
-- "Try again" on the problem screen opens the vault again, so moving a damaged file aside works without restarting.
-- A clipboard clear that Windows refuses is retried until the clear window ends, instead of leaving the secret on the clipboard.
-- A key replaced from another window within the same second now refreshes a revealed value.
-- Locking while a dialog or delete is in flight no longer shows "Master password changed." or the Undo bar on the unlock screen.
-- Double-clicking Save, Add, New note or Import no longer runs it twice; Cancel is disabled while a save is in flight.
-- The narrow window layout keeps the note editor, status bar and value column visible.
-
-## [1.0.1] - 2026-12-16
-
-### Changed
-
-- Exporting a note as plain text asks for the master password again, as backup export does.
-- Deleting a project asks you to type its name.
-- Each project keeps its own filter, selection and scroll position when you switch away and back.
-- Ctrl+Z undoes the last delete; rows slide into place on reorder and undo (instant with reduced motion).
-
-### Fixed
-
-- A damaged lockout file locks once and is then repaired; one that cannot be read at all shows an error naming the file instead of locking you out.
-- An empty lockout file, which the old app could leave after a crash, no longer locks you out for 15 minutes.
-- A damaged vault from the old app stops the move with an error naming it, and keeps a good backup beside it aside, instead of offering to create a new vault.
-- A failed import is undone, and an emptied file that could not be deleted is reported as such.
-- Delete confirmations no longer say "cannot be undone" when Undo is offered.
-- Asking for the master password again checks it against the vault this window opened: a vault swapped in on disk is refused instead of passing with its own password.
-- A shred that fails after writing over the original says it may be partly overwritten, instead of a retry claiming the file was left alone; an emptied file that could not be deleted is named by its new path.
-
-## [1.0.0] - 2026-12-15
-
 ### Added
 
 - Vault format v2, with algorithms from NSA's CNSA 2.0 suite: AES-256-GCM
@@ -88,6 +58,10 @@ from GitHub on 2026-12-06 at the owner's request.
 
 ### Changed
 
+- Exporting a note as plain text asks for the master password again, as backup export does.
+- Deleting a project asks you to type its name.
+- Each project keeps its own filter, selection and scroll position when you switch away and back.
+- Ctrl+Z undoes the last delete; rows slide into place on reorder and undo (instant with reduced motion).
 - New look, "Rock Salt", shared by the app and the website: stone greys, near-black text and saffron, the logo's colour, as the one accent, in light and dark.
 
 - Renamed Saltcellar to Salted ("Make it salted.", makeitsalted.com): app
@@ -102,6 +76,20 @@ from GitHub on 2026-12-06 at the owner's request.
 - The 1.x vault format (`.lokey`): 1.0.0 does not import it. Also the HPKE inbox
   and the `hpke` dependency, and the lokey folder migration.
 
-[Unreleased]: https://github.com/akshit-bansal11/salted/compare/salted-v1.0.1...HEAD
-[1.0.1]: https://github.com/akshit-bansal11/salted/compare/salted-v1.0.0...salted-v1.0.1
-[1.0.0]: https://github.com/akshit-bansal11/salted/releases/tag/salted-v1.0.0
+### Fixed
+
+- "Try again" on the problem screen opens the vault again, so moving a damaged file aside works without restarting.
+- A clipboard clear that Windows refuses is retried until the clear window ends, instead of leaving the secret on the clipboard.
+- A key replaced from another window within the same second now refreshes a revealed value.
+- Locking while a dialog or delete is in flight no longer shows "Master password changed." or the Undo bar on the unlock screen.
+- Double-clicking Save, Add, New note or Import no longer runs it twice; Cancel is disabled while a save is in flight.
+- The narrow window layout keeps the note editor, status bar and value column visible.
+- A damaged lockout file locks once and is then repaired; one that cannot be read at all shows an error naming the file instead of locking you out.
+- An empty lockout file, which the old app could leave after a crash, no longer locks you out for 15 minutes.
+- A damaged vault from the old app stops the move with an error naming it, and keeps a good backup beside it aside, instead of offering to create a new vault.
+- A failed import is undone, and an emptied file that could not be deleted is reported as such.
+- Delete confirmations no longer say "cannot be undone" when Undo is offered.
+- Asking for the master password again checks it against the vault this window opened: a vault swapped in on disk is refused instead of passing with its own password.
+- A shred that fails after writing over the original says it may be partly overwritten, instead of a retry claiming the file was left alone; an emptied file that could not be deleted is named by its new path.
+
+[Unreleased]: https://github.com/akshit-bansal11/salted/commits/main

@@ -11,6 +11,6 @@ Installers:
   InstallerUrl: https://github.com/akshit-bansal11/salted/releases/download/salted-v1.0.0/Salted-1.0.0.exe
   # Filled from the release's winget-manifest artifact: the publish job writes the exe's SHA-256 here (winget accepts no other), in capitals, and
   # uploads the filled manifest as the winget-manifest artifact. Submit that copy, never this one.
-  InstallerSha256: EA3802BC2AB3FEB82BF6A8778CF19E738FE5DF328B36B9673981959577E456B7
+  InstallerSha256: 0000000000000000000000000000000000000000000000000000000000000000
 ManifestType: installer
 ManifestVersion: 1.12.0
