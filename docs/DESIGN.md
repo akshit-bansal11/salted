@@ -262,7 +262,9 @@ Other places public-key cryptography could appear:
   the session drops (and wipes) on lock, idle, stale and exit.
 - Errors never carry secret data: decrypted-body parse failures map to a fixed
   sentence (serde's messages can quote input). `Entry`'s `Debug` redacts the value.
-- No logging of any kind in the app; no panic message includes data.
+- No log files and no telemetry. The only output is a line on stderr when the app
+  cannot watch for sleep or screen lock (`app/src/os_events.rs`); it names the OS
+  call that failed and carries no vault data. No panic message includes data.
 - Core dumps off at startup: `RLIMIT_CORE` 0 on macOS and Linux, and
   `PR_SET_DUMPABLE` 0 on Linux (app/src/main.rs). Windows writes no dump unless
   WER LocalDumps is configured.
@@ -333,7 +335,7 @@ journeys in `e2e/` from their own lockfile. Nothing from npm ships.
 |---|---|---|
 | 1 | **A header edit opens a weakened vault** | Every byte authenticated; test flips each byte of a real file; in-bounds cost downgrade test; version test. |
 | 2 | **A crash during save loses the vault** | temp + fsync + rename + `.bak`; fuzzed parser cannot panic on a damaged file; restore-from-backup path tested. |
-| 3 | **Secrets leak through error text, logs or the clipboard** | No logging; fixed messages for decrypted-data errors (tested); value length not sent to the page; clipboard cleared only if unchanged; copy never via `navigator.clipboard`. |
+| 3 | **Secrets leak through error text, logs or the clipboard** | No log files; stderr only when OS lock events cannot be watched, with no vault data; fixed messages for decrypted-data errors (tested); value length not sent to the page; clipboard cleared only if unchanged; copy never via `navigator.clipboard`. |
 | 4 | **A release ships unsigned or with a key the app can't verify** | Release job fails closed without the secret or with an empty public key, and verifies its own signature with the key built into the app before drafting; releases are drafts until published by hand. |
 
 ## 12. Efficiency targets
