@@ -4,7 +4,7 @@ Snapshot, rewritten in place. Current facts only; history is in `CHANGELOG.md`, 
 
 ## Where it stands
 
-- No release is published. 1.0.0 and 1.0.1 and their tags were deleted on 2026-12-16 (`DECISIONS.md`); the house-rules review (#25) has landed and the fresh 1.0.0 is under way: `CHANGELOG.md` has `## [1.0.0] - 2026-12-17`, and the tag `salted-v1.0.0` follows the merge. The site shows "Coming with 1.0.0" in place of Download buttons (`RELEASED = false` in `site/lib/nav.ts`).
+- Salted 1.0.0 is published and Latest: https://github.com/akshit-bansal11/salted/releases/tag/salted-v1.0.0 (tag on `119ba0d`, release run 49880616718, 14 files, signed). The earlier 1.0.0 and 1.0.1 were deleted on 2026-12-16 (`DECISIONS.md`). The site shows Download buttons (`RELEASED = true` in `site/lib/nav.ts`).
 - Releases publish directly: `release.yml` creates the release with `--latest` once the owner approves the `release` environment (`DECISIONS.md`, 2026-12-16).
 - winget: the 1.0.0 submission (https://github.com/microsoft/winget-pkgs/pull/507042) is closed. Before submitting the fresh 1.0.0, the owner sends its `Salted-1.0.0.exe` to https://www.microsoft.com/en-us/wdsi/filesubmission as a false positive: Defender blocked the unsigned installer last time (label `Validation-Defender-Error`).
 - Release key: the public half is in `crates/salted-core/release-key.pub`; the secret is in the `release` environment as `SALTED_SIGNING_KEY`.
@@ -28,7 +28,6 @@ The `bench` job writes the current numbers to each run's summary and uploads `be
 
 - The page is driven in Chromium and WebKit by `e2e/` against a fake Rust side (`e2e/fake-tauri.js`). The owner checked the real Windows app by hand (create, recover, add/edit/delete, Undo, shortcut switch, generator, idle lock, export, restore, check a download).
 - macOS and Linux builds have not run on hardware.
-- `release.yml` has not completed a release yet.
 - Vercel Deployment Protection for the site: not verified (`TECH-STACK.md`).
 
 ## Housekeeping on CI
