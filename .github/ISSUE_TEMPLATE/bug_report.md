@@ -17,4 +17,4 @@ labels: bug
 **Versions**
 - Salted version (Settings, or the release you downloaded):
 - System and version (Windows, macOS or Linux, and which desktop on Linux):
-- Installed from (exe, dmg, AppImage, deb, rpm, winget):
+- Installed from (exe, dmg, AppImage, winget):

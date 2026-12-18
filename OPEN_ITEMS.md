@@ -5,7 +5,7 @@ Deferred, accepted or unprovisioned work. An entry is **deleted** when done, nev
 | Item | Why it is open | What closing it means | Opened |
 | --- | --- | --- | --- |
 | Claude workflows switched off | The repository has no `CLAUDE_CODE_OAUTH_TOKEN`; every Claude job (`claude*.yml`) is skipped unless the repository variable `CLAUDE_ENABLED` is `true` | Add the secret (made with `claude setup-token`), set `CLAUDE_ENABLED=true`, and optionally require `claude-review` in the "Protect main" ruleset | 2026-12-10 |
-| macOS and Linux builds never run on real hardware | CI only | A person runs the dmg, AppImage and deb | 2026-12-05 |
+| macOS and Linux builds never run on real hardware | CI only | A person runs the dmg and AppImage | 2026-12-05 |
 | Not code-signed or notarized | Authenticode and Apple Developer Program cost money yearly | Sign in `release.yml`; the maintainer decides | 2026-12-05 |
 | No pre-commit hook (CI-SPEC CI-10), so no staged-diff secret scan (CI-12) either | The maintainer's machine runs no toolchain; a hook would have nothing to run. Secrets are caught by push protection and by gitleaks over full history in CI | Add a hook running the lint and a staged-diff scan if contributors with toolchains appear | 2026-12-05 |
 | Accepted advisories in `deny.toml` | Tauri's Linux GTK stack and tauri-utils pull unmaintained crates | Re-check by 2027-03-05, or when Tauri drops them | 2026-12-05 |

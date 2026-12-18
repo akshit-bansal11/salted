@@ -10,6 +10,12 @@ from GitHub on 2026-12-06 at the owner's request.
 
 ## [Unreleased]
 
+### Changed
+
+- Releases ship one file per system: the Windows exe, the macOS dmg and a
+  Linux AppImage for x86_64 and aarch64, plus the signed sums. The Linux deb
+  and rpm and the `salted-sign` binaries are no longer attached.
+
 ## [1.0.0] - 2026-12-17
 
 ### Added
