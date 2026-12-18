@@ -4,7 +4,7 @@ Snapshot, rewritten in place. Current facts only; history is in `CHANGELOG.md`, 
 
 ## Where it stands
 
-- Salted 1.0.0 is published and Latest: https://github.com/akshit-bansal11/salted/releases/tag/salted-v1.0.0 (tag on `119ba0d`, release run 49880616718, 14 files, signed; later releases ship 6: one file per system plus the signed sums). The earlier 1.0.0 and 1.0.1 were deleted on 2026-12-16 (`DECISIONS.md`). The site shows Download buttons (`RELEASED = true` in `site/lib/nav.ts`).
+- Salted 1.0.0 is published and Latest: https://github.com/akshit-bansal11/salted/releases/tag/salted-v1.0.0 (tag on `119ba0d`, release run 49880616718, signed). It holds 6 files: one per system plus the signed sums; the owner removed its deb, rpm and salted-sign files on 2026-12-18. The earlier 1.0.0 and 1.0.1 were deleted on 2026-12-16 (`DECISIONS.md`). The site shows Download buttons (`RELEASED = true` in `site/lib/nav.ts`).
 - Releases publish directly: `release.yml` creates the release with `--latest` once the owner approves the `release` environment (`DECISIONS.md`, 2026-12-16).
 - winget: the 1.0.0 submission (https://github.com/microsoft/winget-pkgs/pull/507042) is closed. Before submitting the fresh 1.0.0, the owner sends its `Salted-1.0.0.exe` to https://www.microsoft.com/en-us/wdsi/filesubmission as a false positive: Defender blocked the unsigned installer last time (label `Validation-Defender-Error`).
 - Release key: the public half is in `crates/salted-core/release-key.pub`; the secret is in the `release` environment as `SALTED_SIGNING_KEY`.
