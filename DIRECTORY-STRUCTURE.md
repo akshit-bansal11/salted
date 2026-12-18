@@ -31,7 +31,6 @@ app/Cargo.toml
 app/build.rs
 app/capabilities/
 app/icons/
-app/salted.desktop
 app/src/
 app/tauri.conf.json
 assets/brand/

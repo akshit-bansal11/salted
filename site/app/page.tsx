@@ -80,7 +80,7 @@ const PLATFORMS: { name: string; file: string }[] = [
     file: "exe: the whole app, no installer, no admin rights",
   },
   { name: "macOS", file: "dmg: ad-hoc signed, not notarized" },
-  { name: "Linux, x86_64 and arm64", file: "AppImage, or deb for Debian and Ubuntu" },
+  { name: "Linux, x86_64 and arm64", file: "AppImage: runs on any distribution" },
 ];
 
 const VERIFY = `# Linux

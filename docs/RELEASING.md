@@ -41,9 +41,7 @@ Because of step 4, a hand-run dry run of the release workflow from a branch buil
 5. Open `https://github.com/akshit-bansal11/salted/actions/workflows/release.yml` and click the new run. When the builds finish, the run shows **Review deployments**. Click it, tick `release`, click **Approve and deploy**. The sign job then builds its own signer, signs `SHA512SUMS.txt` and checks the signature against `crates/salted-core/release-key.pub`.
 6. When the run is green, open `https://github.com/akshit-bansal11/salted/releases`. `Salted X.Y.Z`, marked **Latest**, should hold:
    - `Salted-X.Y.Z.exe`, `Salted-X.Y.Z-macos-universal.dmg`
-   - `Salted-X.Y.Z-linux-x86_64.AppImage`, `Salted-X.Y.Z-linux-amd64.deb`, `Salted-X.Y.Z-linux-x86_64.rpm`
-   - `Salted-X.Y.Z-linux-aarch64.AppImage`, `Salted-X.Y.Z-linux-arm64.deb`, `Salted-X.Y.Z-linux-aarch64.rpm`
-   - `salted-sign-X.Y.Z-windows-x64.exe`, `-macos-arm64`, `-linux-x86_64`, `-linux-aarch64`
+   - `Salted-X.Y.Z-linux-x86_64.AppImage`, `Salted-X.Y.Z-linux-aarch64.AppImage`
    - `SHA512SUMS.txt` and `SHA512SUMS.txt.sig`
    Read the notes. Optionally check provenance: `gh attestation verify Salted-X.Y.Z.exe --repo akshit-bansal11/salted`. If anything is wrong, follow "If something goes wrong after you published" below.
 7. Submit to winget (Windows Package Manager):

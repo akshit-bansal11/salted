@@ -359,19 +359,13 @@ jobs:
             path: target/universal-apple-darwin/release/bundle/dmg/*.dmg
           - name: linux
             os: ubuntu-22.04
-            args: --bundles appimage,deb,rpm
-            path: |
-              target/release/bundle/appimage/*.AppImage
-              target/release/bundle/deb/*.deb
-              target/release/bundle/rpm/*.rpm
-          # A native arm64 runner, so no cross toolchain: the same bundles for arm64 Linux.
+            args: --bundles appimage
+            path: target/release/bundle/appimage/*.AppImage
+          # A native arm64 runner, so no cross toolchain: the same bundle for arm64 Linux.
           - name: linux-arm64
             os: ubuntu-24.04-arm
-            args: --bundles appimage,deb,rpm
-            path: |
-              target/release/bundle/appimage/*.AppImage
-              target/release/bundle/deb/*.deb
-              target/release/bundle/rpm/*.rpm
+            args: --bundles appimage
+            path: target/release/bundle/appimage/*.AppImage
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:

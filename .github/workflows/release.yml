@@ -101,10 +101,10 @@ jobs:
             args: --target universal-apple-darwin --bundles app,dmg
           - name: linux
             os: ubuntu-22.04
-            args: --bundles appimage,deb,rpm
+            args: --bundles appimage
           - name: linux-arm64
             os: ubuntu-24.04-arm
-            args: --bundles appimage,deb,rpm
+            args: --bundles appimage
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -122,8 +122,7 @@ jobs:
       - run: cargo install tauri-cli --version 2.13.0 --locked
       - working-directory: app
         run: cargo tauri build --ci ${{ matrix.args }} -- --locked
-      # The signer CLI ships beside the app, so anyone can check SHA512SUMS.txt.sig without the app.
-      - run: cargo build --release --locked -p salted-sign
+      # One file per system: the release holds only what a user installs, plus the signed sums.
       - name: Name the files for the version
         shell: bash
         env:
@@ -133,21 +132,13 @@ jobs:
           mkdir release
           case "$NAME" in
             windows)
-              cp target/release/salted.exe "release/Salted-$VERSION.exe"
-              cp target/release/salted-sign.exe "release/salted-sign-$VERSION-windows-x64.exe" ;;
+              cp target/release/salted.exe "release/Salted-$VERSION.exe" ;;
             macos)
-              cp target/universal-apple-darwin/release/bundle/dmg/*.dmg "release/Salted-$VERSION-macos-universal.dmg"
-              cp target/release/salted-sign "release/salted-sign-$VERSION-macos-arm64" ;;
+              cp target/universal-apple-darwin/release/bundle/dmg/*.dmg "release/Salted-$VERSION-macos-universal.dmg" ;;
             linux)
-              cp target/release/bundle/appimage/*.AppImage "release/Salted-$VERSION-linux-x86_64.AppImage"
-              cp target/release/bundle/deb/*.deb "release/Salted-$VERSION-linux-amd64.deb"
-              cp target/release/bundle/rpm/*.rpm "release/Salted-$VERSION-linux-x86_64.rpm"
-              cp target/release/salted-sign "release/salted-sign-$VERSION-linux-x86_64" ;;
+              cp target/release/bundle/appimage/*.AppImage "release/Salted-$VERSION-linux-x86_64.AppImage" ;;
             linux-arm64)
-              cp target/release/bundle/appimage/*.AppImage "release/Salted-$VERSION-linux-aarch64.AppImage"
-              cp target/release/bundle/deb/*.deb "release/Salted-$VERSION-linux-arm64.deb"
-              cp target/release/bundle/rpm/*.rpm "release/Salted-$VERSION-linux-aarch64.rpm"
-              cp target/release/salted-sign "release/salted-sign-$VERSION-linux-aarch64" ;;
+              cp target/release/bundle/appimage/*.AppImage "release/Salted-$VERSION-linux-aarch64.AppImage" ;;
           esac
           ls -l release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

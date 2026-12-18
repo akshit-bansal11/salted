@@ -26,8 +26,6 @@ What it does **not** protect against (malware on your computer, a weak password,
 
 ## Install
 
-No release is published yet; the first will be a fresh 1.0.0. Until then there is nothing to download.
-
 Download your system's file and `SHA512SUMS.txt` and `SHA512SUMS.txt.sig` from the [releases page](https://github.com/akshit-bansal11/salted/releases). Release tags are named `salted-v1.0.0` and later. No build is code-signed, so each system warns on the first run.
 
 Check the checksum before the first run ([Check the download](#check-the-download)).
@@ -56,13 +54,13 @@ xattr -dr com.apple.quarantine /Applications/Salted.app
 
 ### Linux x86_64 and arm64
 
-Needs WebKitGTK 4.1 (preinstalled on Ubuntu 22.04+, Debian 12+, Fedora 39+). On arm64, use the `aarch64` / `arm64` files instead.
+Needs WebKitGTK 4.1 (preinstalled on Ubuntu 22.04+, Debian 12+, Fedora 39+). On arm64, use the `aarch64` file instead.
 
-- AppImage: `chmod +x Salted-<version>-linux-x86_64.AppImage`, then run it. AppImages need FUSE 2: `sudo apt install libfuse2` on Ubuntu 22.04, `sudo apt install libfuse2t64` on Ubuntu 24.04.
-- deb (Debian, Ubuntu): `sudo apt install ./Salted-<version>-linux-amd64.deb`
-- rpm (Fedora, openSUSE): `sudo dnf install ./Salted-<version>-linux-x86_64.rpm`
+1. Download `Salted-<version>-linux-x86_64.AppImage`.
+2. AppImages need FUSE 2. On Ubuntu 22.04: `sudo apt install libfuse2`. On Ubuntu 24.04: `sudo apt install libfuse2t64`.
+3. `chmod +x Salted-<version>-linux-x86_64.AppImage`, then run it.
 
-The deb and rpm add Salted to the app menu under Utilities. Data lives in `~/.local/share/salted/` (see [Where the vault lives](#where-the-vault-lives)).
+Data lives in `~/.local/share/salted/` (see [Where the vault lives](#where-the-vault-lives)).
 
 ### Check the download
 

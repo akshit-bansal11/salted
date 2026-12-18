@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | Rust | stable; `rust-version = 1.92` | Tauri 2.13's MSRV is 1.92 |
 | Node.js | 26 (Active LTS), pinned in `.nvmrc`; site `engines` `>=26 <27` | CI, the site and the browser journeys in `e2e/`; the app page has no build step |
-| Target OS | Windows 10/11 x64 (WebView2); macOS universal (dmg); Linux x86_64 and arm64 (AppImage, deb, rpm; WebKitGTK 4.1) | macOS/Linux unverified on hardware (`OPEN_ITEMS.md`) |
+| Target OS | Windows 10/11 x64 (WebView2); macOS universal (dmg); Linux x86_64 and arm64 (AppImage; WebKitGTK 4.1) | macOS/Linux unverified on hardware (`OPEN_ITEMS.md`) |
 
 ## Core
 
